@@ -3,6 +3,8 @@ import { CODEMIRROR_DARK_THEME_NAME, CODEMIRROR_LIGHT_THEME_NAME, USES_DARK_THEM
 // script), which puts them on window
 import './normalizer-core.js';
 import { createSendMenu, receive } from './handoff.js';
+import { formatTtsReady, isBmhMessage, parseBmhMessage } from './bmh-format.js';
+import { readTableProduct } from './normalizer-tables.js';
 
 (async function () {
     let normalizerTextEditor = null;
@@ -43,17 +45,65 @@ import { createSendMenu, receive } from './handoff.js';
     "use strict";
 
     const normalizeNwsBulletin = window.normalizeNwsBulletin;
-    const run = window.runNwsNormalizer;
+    const runCore = window.runNwsNormalizer;
+
+    const bmhMessageText = (raw, ttsReady) => {
+        try {
+            const content = parseBmhMessage(raw).content;
+            return ttsReady ? formatTtsReady(content) : content.replace(/\s+/g, " ").trim();
+        } catch (err) {
+            return "[ERROR] Could not read the BMH message: " + ((err && err.message) || String(err));
+        }
+    };
+
+    const outputElement = () => document.getElementById("normalizedProduct");
+    const readOutput = () => {
+        const output = outputElement();
+        return output ? (output.value || output.textContent || "") : "";
+    };
+    const writeOutput = (text) => {
+        const output = outputElement();
+        if (!output) return;
+        if ("value" in output) output.value = text;
+        else output.textContent = text;
+    };
+
+    const run = () => {
+        const input = document.getElementById("productToNormalize");
+        if (!input || !outputElement()) return;
+        const raw = input.value || input.textContent || "";
+        const ttsReady = !!(document.getElementById("normalizerTtsReady") || {}).checked;
+        if (isBmhMessage(raw)) {
+            writeOutput(bmhMessageText(raw, ttsReady));
+            return;
+        }
+        const table = readTableProduct(raw);
+        if (table) {
+            writeOutput(ttsReady ? formatTtsReady(table) : table);
+            return;
+        }
+        runCore();
+        if (ttsReady) writeOutput(formatTtsReady(readOutput()));
+    };
 
     if (window.EASBridge) {
         window.EASBridge.on("normalizer:run", (params) => {
             try {
                 const text = (params && params.text) || "";
-                const result = normalizeNwsBulletin(text, {
-                    repeat: !!(params && params.repeat),
-                    labels: params && params.labels,
-                    ...(params && params.timeZone ? { timeZone: true } : {}),
-                });
+                const ttsReady = !!(params && params.ttsReady);
+                let result;
+                if (isBmhMessage(text)) {
+                    result = bmhMessageText(text, ttsReady);
+                } else if ((result = readTableProduct(text))) {
+                    if (ttsReady) result = formatTtsReady(result);
+                } else {
+                    result = normalizeNwsBulletin(text, {
+                        repeat: !!(params && params.repeat),
+                        labels: params && params.labels,
+                        ...(params && params.timeZone ? { timeZone: true } : {}),
+                    }) || "";
+                    if (ttsReady) result = formatTtsReady(result);
+                }
                 window.EASBridge.send("normalizer:result", { result: result || "" });
             } catch (err) {
                 window.EASBridge.send("normalizer:result", { result: "[ERROR] " + ((err && err.message) || String(err)) });

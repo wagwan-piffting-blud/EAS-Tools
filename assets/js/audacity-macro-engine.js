@@ -158,6 +158,215 @@
         return e ? e.file : null;
     }
 
+    const BUILTIN_EFFECTS = [
+        { cmd: 'Amplify', params: 'Ratio="0.70794578"' },
+        { cmd: 'Normalize', params: 'PeakLevel="-1"' },
+        { cmd: 'LoudnessNormalization', params: 'NormalizeTo="1" RMSLevel="-20" DualMono="1"' },
+        { cmd: 'Compressor', params: 'Threshold="-12" Ratio="2" AttackTime="0.2" ReleaseTime="1" NoiseFloor="-40" Normalize="1" UsePeak="0"' },
+        { cmd: 'Limiter', params: 'type="SoftLimit" thresh="-6" hold="10" makeup="No" gain-L="0" gain-R="0"' },
+        { cmd: 'NoiseGate', params: 'threshold="-48" level-reduction="-12" attack="250" gate-freq="0" low-cut="None"' },
+        { cmd: 'PopMute', params: 'thresh="-6" floor="-24" look="10" rel="10"' },
+        { cmd: 'High-passFilter', params: 'frequency="200" rolloff="dB12"' },
+        { cmd: 'Low-passFilter', params: 'frequency="3000" rolloff="dB12"' },
+        { cmd: 'BassAndTreble', params: 'Bass="10" Treble="0" Gain="0" Link_Sliders="0"' },
+        { cmd: 'ParametricEq', params: 'freq="1000" width="5" gain="-6"' },
+        { cmd: 'NotchFilter', params: 'frequency="60" q="1"' },
+        { cmd: 'MultibandEq', params: 'bands="10" band="3" gain="6"' },
+        { cmd: 'ChebyshevTypeIFilter', params: 'fType="Lowpass" order="4" fc="3000" ripple="0.05"' },
+        { cmd: 'CombFilter', params: 'f="440" decay="0.025" norm-level="0.95"' },
+        { cmd: 'Distortion', params: 'Type="Leveller" Threshold_dB="-10.457575" Noise_Floor="-70" Parameter_1="84" Parameter_2="14" Repeats="3" DC_Block="0"' },
+        { cmd: 'Clipper', params: 'tube="Yes"' },
+        { cmd: 'TapeSaturationLimiter', params: 'thres="-3" ratio="2" hfhz="4500" hfgain="-5" makeup="Off"' },
+        { cmd: 'HarmonicEnhancer', params: '' },
+        { cmd: 'NoiseThing', params: '' },
+        { cmd: 'Echo', params: 'Delay="1" Decay="0.5"' },
+        { cmd: 'Delay', params: 'delay-type="Regular" delay="0.3" dgain="-6" number="5" shift="0"' },
+        { cmd: 'Phaser', params: 'Stages="2" DryWet="128" Freq="0.4" Phase="0" Depth="100" Feedback="0" Gain="-6"' },
+        { cmd: 'Tremolo', params: 'wave="Sine" lfo="4" wet="40" phase="0"' },
+        { cmd: 'Flanger(linear)', params: '' },
+        { cmd: 'RandomAmplitudeModulation', params: 'maxspeed="0.5" factor="80"' },
+        { cmd: 'RandomPitchModulation', params: 'depth="0.1" maxspeed="0.5" factor="80" maxdepth="0.5"' },
+        { cmd: 'ChangeSpeed', params: 'Percentage="10"' },
+        { cmd: 'StudioFadeOut', params: '' },
+        { cmd: 'FadeIn', params: '' },
+        { cmd: 'FadeOut', params: '' },
+        { cmd: 'Reverse', params: '' },
+        { cmd: 'Invert', params: '' },
+    ];
+    function listBuiltinEffects() {
+        return BUILTIN_EFFECTS.map((fx) => ({ cmd: fx.cmd, name: fx.cmd, params: fx.params }));
+    }
+
+    let pluginEffectsPromise = null;
+    function listPluginEffects() {
+        if (pluginEffectsPromise) return pluginEffectsPromise;
+        pluginEffectsPromise = loadPluginManifest().then((list) => {
+            const out = [];
+            const seen = new Set();
+            for (const entry of list) {
+                if ((entry.kind !== 'vst' && entry.kind !== 'ladspa') || seen.has(entry.file)) continue;
+                seen.add(entry.file);
+                const base = entry.file.replace(/\.dll$/i, '').replace(/_\d+$/, '');
+                const stem = base.replace(/(?:32|64)$/, '') || base;
+                const cmd = [stem, base, entry.norm].find((c) => {
+                    const hit = resolvePluginEntry(c);
+                    return hit && hit.file === entry.file;
+                });
+                if (!cmd) continue;
+                const name = cmd === stem ? stem : base;
+                const type = entry.kind === 'ladspa' ? 'LADSPA' : 'VST';
+                const macroFile = `${name} (${type}).txt`;
+                registerEffectEntry(macroFile, { cmd, kind: entry.kind, file: entry.file, defaults: '' });
+                out.push({ id: 'AUD:' + macroFile, macroFile, cmd, name, params: '', file: entry.file, type: entry.kind });
+            }
+            return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.file.localeCompare(b.file));
+        });
+        pluginEffectsPromise.catch(() => { pluginEffectsPromise = null; });
+        return pluginEffectsPromise;
+    }
+
+    function formatParamValue(v) {
+        if (!Number.isFinite(v)) return String(v);
+        if (v === 0) return '0';
+        const [mant, exp] = v.toExponential(7).split('e');
+        const e = parseInt(exp, 10);
+        if (e < -4 || e >= 8) {
+            const m = mant.indexOf('.') >= 0 ? mant.replace(/0+$/, '').replace(/\.$/, '') : mant;
+            return `${m}e${e < 0 ? '-' : '+'}${String(Math.abs(e)).padStart(2, '0')}`;
+        }
+        const fixed = v.toFixed(7 - e);
+        return fixed.indexOf('.') >= 0 ? fixed.replace(/0+$/, '').replace(/\.$/, '') : fixed;
+    }
+    function automationKey(name, index) {
+        const key = String(name).trim().replace(/[ "'=/\\:]/g, '_');
+        return key || `parm_${index}`;
+    }
+
+    let describeModule = null;
+    let describeQueue = Promise.resolve();
+    function describeModuleReady() {
+        if (!describeModule) {
+            if (typeof global.VstEmuModule !== 'function') return Promise.reject(new Error('VstEmuModule not loaded'));
+            describeModule = global.VstEmuModule({
+                locateFile: (p) => (p.endsWith('.wasm') ? cfg.pluginDir.replace(/audacity_plugins\/$/, 'js/') + p : p),
+            });
+            describeModule.catch(() => { describeModule = null; });
+        }
+        return describeModule;
+    }
+    let describeLoaded = null;
+    function queueDescribe(fn) {
+        const job = describeQueue.then(fn);
+        describeQueue = job.catch(() => {});
+        return job;
+    }
+    async function loadForDescribe(entry) {
+        const [mod, dll] = await Promise.all([describeModuleReady(), fetchPlugin(entry.file)]);
+        describeLoaded = null;
+        const dp = mod._malloc(dll.length);
+        mod.HEAPU8.set(dll, dp);
+        const rc = mod._vst_w_load(dp, dll.length);
+        mod._free(dp);
+        if (rc !== 0) {
+            cfg.log(`  [describe] ${entry.file} load rc=${rc}`);
+            return null;
+        }
+        describeLoaded = entry.file;
+        return mod;
+    }
+    function readParamText(mod, fn, index) {
+        const buf = mod._malloc(256);
+        try {
+            mod.HEAPU8.fill(0, buf, buf + 256);
+            fn(index, buf, 256);
+            return mod.UTF8ToString(buf, 256);
+        } finally {
+            mod._free(buf);
+        }
+    }
+    function describeVstControls(entry) {
+        return queueDescribe(async () => {
+            const mod = await loadForDescribe(entry);
+            if (!mod) return [];
+            const count = Math.min(mod._vst_w_numparams(), 1024);
+            const controls = [];
+            for (let i = 0; i < count; i++) {
+                const name = readParamText(mod, mod._vst_w_paramname, i);
+                const key = automationKey(name, i);
+                controls.push({
+                    key, label: name.trim() || key, kind: 'number', index: i, min: 0, max: 1,
+                    value: Number(formatParamValue(mod._vst_w_getparam(i))),
+                    display: readParamText(mod, mod._vst_w_paramdisplay, i).trim(),
+                });
+            }
+            return controls;
+        });
+    }
+    function sortedParamString(pairs) {
+        return pairs.slice().sort((a, b) => {
+            const x = a[0].toLowerCase(), y = b[0].toLowerCase();
+            return x < y ? -1 : x > y ? 1 : 0;
+        }).map(([k, v]) => `${k}="${v}"`).join(' ');
+    }
+    async function describePluginParams(cmd) {
+        await loadPluginManifest();
+        const entry = resolvePluginEntry(cmd);
+        if (!entry || entry.kind !== 'vst') return '';
+        const controls = await describeVstControls(entry);
+        return sortedParamString(controls.map((c) => [c.key, formatParamValue(c.value)]));
+    }
+
+    const effectEntries = new Map();
+    function registerEffectEntry(macroFile, info) {
+        effectEntries.set(macroFile, { ...info, params: null });
+        macroTextCache.set(macroFile, `${info.cmd}:${info.defaults}\n`);
+    }
+    function setEffectParams(macroFile, params) {
+        const fx = effectEntries.get(macroFile);
+        if (!fx) return false;
+        fx.params = params === null || params === undefined ? null : String(params);
+        macroTextCache.set(macroFile, `${fx.cmd}:${fx.params === null ? fx.defaults : fx.params}\n`);
+        return true;
+    }
+    const NYQUIST_NUMBER_TYPES = new Set(['float', 'real', 'float-text', 'time', 'int', 'int-text']);
+    function nyquistControls(plugin) {
+        return plugin.controls.map((c) => {
+            if (c.type === 'text') return { key: '', label: c.label || '', kind: 'note' };
+            if (c.type === 'choice') {
+                const pick = c.choices[Math.trunc(c.val)] || c.choices[0];
+                return {
+                    key: c.var, label: c.name || c.var, kind: 'choice', value: pick ? pick.internal : '',
+                    choices: c.choices.map((x) => ({ value: x.internal, label: x.label })),
+                };
+            }
+            if (NYQUIST_NUMBER_TYPES.has(c.type)) {
+                return {
+                    key: c.var, label: c.name || c.var, units: c.label || '', kind: 'number',
+                    integer: c.type === 'int' || c.type === 'int-text', min: c.low, max: c.high, value: c.val,
+                };
+            }
+            return { key: c.var, label: c.name || c.var, units: c.label || '', kind: 'text', value: c.valStr };
+        });
+    }
+    async function describeEffectSettings(macroFile) {
+        const fx = effectEntries.get(macroFile);
+        if (!fx) return null;
+        let controls = [];
+        if (fx.kind === 'nyquist') controls = nyquistControls(fx.plugin);
+        else if (fx.kind === 'vst') controls = await describeVstControls(resolvePluginEntry(fx.cmd) || { file: fx.file });
+        return { cmd: fx.cmd, kind: fx.kind, defaults: fx.defaults, params: fx.params, sortKeys: fx.kind === 'vst', controls };
+    }
+    function effectParamDisplay(macroFile, index, value) {
+        const fx = effectEntries.get(macroFile);
+        if (!fx || fx.kind !== 'vst') return Promise.resolve('');
+        return queueDescribe(async () => {
+            const mod = describeLoaded === fx.file ? await describeModuleReady() : await loadForDescribe({ file: fx.file });
+            if (!mod) return '';
+            mod._vst_w_setparam(index, Number(value));
+            return readParamText(mod, mod._vst_w_paramdisplay, index).trim();
+        });
+    }
+
     function assetError(what, why, missing) {
         const e = new Error(`Couldn't download ${what} (${why}). Check your connection and try again.`);
         e.name = missing ? 'AssetMissing' : 'AssetError';
@@ -238,6 +447,14 @@
     }
     async function fetchMacroText(file) {
         if (macroTextCache.has(file)) return macroTextCache.get(file);
+        if (/ \(Nyquist\)\.txt$/i.test(file)) {
+            await listNyquistEffects().catch(() => []);
+            if (macroTextCache.has(file)) return macroTextCache.get(file);
+        }
+        if (/ \((?:VST|LADSPA)\)\.txt$/i.test(file)) {
+            await listPluginEffects().catch(() => []);
+            if (macroTextCache.has(file)) return macroTextCache.get(file);
+        }
         const t = new TextDecoder().decode(await fetchAsset(cfg.macroDir + file, `macro ${file}`));
         macroTextCache.set(file, t);
         return t;
@@ -1612,6 +1829,168 @@
         return out;
     }
 
+    const nyquistTextCache = new Map();
+    const nyquistPending = new Map();
+    let nyquistWorker = null;
+    let nyquistSeq = 0;
+    let nyquistInline = null;
+    function jsAssetUrl(name) {
+        const rel = cfg.pluginDir.replace(/audacity_plugins\/$/, 'js/') + name;
+        const base = (typeof document !== 'undefined' && document.baseURI) || (global.location && global.location.href) || undefined;
+        try { return new URL(rel, base).href; } catch (e) { return rel; }
+    }
+    async function fetchNyquistText(file) {
+        if (nyquistTextCache.has(file)) return nyquistTextCache.get(file);
+        const text = new TextDecoder().decode(await fetchAsset(cfg.pluginDir + file, `Nyquist plug-in ${file}`));
+        nyquistTextCache.set(file, text);
+        return text;
+    }
+    function stopNyquistWorker(err) {
+        for (const p of nyquistPending.values()) p.reject(err);
+        nyquistPending.clear();
+        if (nyquistWorker) { try { nyquistWorker.terminate(); } catch (e) { } nyquistWorker = null; }
+    }
+    function nyquistWorkerHandle() {
+        if (nyquistWorker) return nyquistWorker;
+        nyquistWorker = new Worker(jsAssetUrl('nyquist-worker.js'), { type: 'module' });
+        nyquistWorker.onmessage = (e) => {
+            const p = nyquistPending.get(e.data.id);
+            if (!p) return;
+            if (e.data.progress !== undefined) {
+                if (p.onProgress) p.onProgress(e.data.progress);
+                return;
+            }
+            nyquistPending.delete(e.data.id);
+            if (e.data.error) p.reject(new Error(e.data.error));
+            else p.resolve(e.data.res);
+        };
+        nyquistWorker.onerror = (e) => {
+            if (e && e.preventDefault) e.preventDefault();
+            stopNyquistWorker(assetError('the Nyquist interpreter', (e && e.message) || 'its worker failed to start'));
+        };
+        return nyquistWorker;
+    }
+    async function runNyquistHere(msg, onProgress) {
+        if (!nyquistInline) {
+            nyquistInline = Promise.all([import(jsAssetUrl('nyquist.js')), import(jsAssetUrl('nyquist-host.js'))])
+                .then(async ([lib, host]) => {
+                    const mod = await lib.default({ preRun: [(m) => { m.ENV.XLISPPATH = '/nyquist'; }], print: () => {}, printErr: () => {} });
+                    return { host, rt: host.createNyquistRuntime(mod) };
+                });
+            nyquistInline.catch(() => { nyquistInline = null; });
+        }
+        const { host, rt } = await nyquistInline;
+        return rt.run(host.parseNyquistPlugin(msg.text), msg.params, msg.channels, msg.info, onProgress ? { progress: onProgress } : undefined);
+    }
+    function runNyquist(msg, guard, onProgress) {
+        if (cfg.nyquistInline || typeof Worker !== 'function') return guard.race(runNyquistHere(msg, onProgress));
+        let worker;
+        try { worker = nyquistWorkerHandle(); } catch (e) {
+            cfg.nyquistInline = true;
+            cfg.log(`  [nyquist] no worker (${(e && e.message) || e}); running on the page`);
+            return guard.race(runNyquistHere(msg, onProgress));
+        }
+        const id = ++nyquistSeq;
+        const kept = msg.channels.map((c) => c.slice());
+        const done = new Promise((resolve, reject) => nyquistPending.set(id, { resolve, reject, onProgress }));
+        worker.postMessage({ id, ...msg }, msg.channels.map((c) => c.buffer));
+        return guard.race(done).catch((e) => {
+            if (isCancelError(e)) {
+                stopNyquistWorker(e);
+                throw e;
+            }
+            if (!isAssetError(e)) throw e;
+            cfg.nyquistInline = true;
+            cfg.log(`  [nyquist] worker failed (${e.message}); running on the page`);
+            return guard.race(runNyquistHere({ ...msg, channels: kept }, onProgress));
+        });
+    }
+
+    let nyquistEffectsPromise = null;
+    function listNyquistEffects() {
+        if (nyquistEffectsPromise) return nyquistEffectsPromise;
+        nyquistEffectsPromise = (async () => {
+            const [list, host] = await Promise.all([loadPluginManifest(), import(jsAssetUrl('nyquist-host.js'))]);
+            const out = [];
+            const seen = new Set();
+            for (const entry of list) {
+                if (entry.kind !== 'nyquist' || seen.has(entry.file)) continue;
+                seen.add(entry.file);
+                try {
+                    const plugin = host.parseNyquistPlugin(await fetchNyquistText(entry.file));
+                    if (!plugin.ok || plugin.type === 'tool' || plugin.type === 'analyze') continue;
+                    const cmd = host.macroCommandName(plugin, entry.file.replace(/\.ny$/i, ''));
+                    if (norm(cmd) !== entry.norm) continue;
+                    const name = plugin.name || cmd;
+                    const params = host.defaultParamString(plugin);
+                    const macroFile = `${name} (Nyquist).txt`;
+                    registerEffectEntry(macroFile, { cmd, kind: 'nyquist', file: entry.file, defaults: params, plugin });
+                    out.push({ id: 'AUD:' + macroFile, macroFile, cmd, name, params, file: entry.file, type: plugin.type });
+                } catch (e) {
+                    cfg.log(`  [nyquist] ${entry.file} skipped: ${(e && e.message) || e}`);
+                }
+            }
+            return out.sort((a, b) => a.name.localeCompare(b.name));
+        })();
+        nyquistEffectsPromise.catch(() => { nyquistEffectsPromise = null; });
+        return nyquistEffectsPromise;
+    }
+
+    async function applyNyquistEffect(proj, entry, cmd, params, report) {
+        const text = await proj.guard.race(fetchNyquistText(entry.file));
+        const sel = [...proj.selected].sort((a, b) => a - b);
+        const range = proj.selRange && proj.selRange[1] > proj.selRange[0] ? proj.selRange : null;
+        const selectedChannels = sel.reduce((n, i) => n + (isStereo(proj.tracks[i]) ? 2 : 1), 0);
+        const before = proj.tracks.slice();
+        let lengthDelta = 0;
+        for (let s = 0; s < sel.length; s++) {
+            const idx = sel[s];
+            const track = proj.tracks[idx];
+            const chans = isStereo(track) ? [track.L, track.R] : [track];
+            const len = trackLen(track);
+            const a = range ? Math.min(range[0], len) : 0;
+            const b = range ? Math.min(range[1], len) : len;
+            if (b <= a) continue;
+            const input = chans.map((c) => {
+                const seg = new Float32Array(b - a);
+                seg.set(c.subarray(a, Math.min(b, c.length)));
+                return seg;
+            });
+            cfg.log(`  [nyquist] ${entry.file}${sel.length > 1 ? ` [track ${idx}]` : ''} (${b - a} smp, ${chans.length} ch)`);
+            const res = await runNyquist({
+                file: entry.file, text, params, channels: input,
+                info: {
+                    rate: proj.sr, projectRate: proj.sr, t0: a / proj.sr, t1: b / proj.sr, trackIndex: s + 1,
+                    trackStart: 0, trackEnd: len / proj.sr, trackCount: proj.tracks.length,
+                    selectedTrackPositions: sel.map((i) => i + 1), selectedChannels,
+                },
+            }, proj.guard, (f) => report((s + f) / sel.length));
+            if (res.output && res.output.trim()) cfg.log(`  [nyquist] ${cmd} printed: ${res.output.trim().slice(0, 400)}`);
+            if (res.kind === 'error') {
+                cfg.log(`  [nyquist] ${cmd} failed, audio left unchanged: ${res.message}`);
+                proj.tracks = before;
+                return;
+            }
+            if (res.kind !== 'audio') {
+                cfg.log(`  [nyquist] ${cmd} returned ${res.kind}${res.message ? `: ${res.message}` : ''}`);
+                continue;
+            }
+            const outs = chans.map((c, k) => {
+                const seg = res.audio[res.audio.length === chans.length ? k : 0];
+                const out = new Float32Array(a + seg.length + Math.max(0, c.length - b));
+                out.set(c.subarray(0, a));
+                out.set(seg, a);
+                if (c.length > b) out.set(c.subarray(b), a + seg.length);
+                return out;
+            });
+            if (res.audio[0].length !== b - a) lengthDelta = res.audio[0].length - (b - a);
+            proj.tracks[idx] = isStereo(track) ? { L: outs[0], R: outs[1] } : outs[0];
+            report((s + 1) / sel.length);
+        }
+        if (range && lengthDelta) proj.selRange = [range[0], Math.max(range[0], range[1] + lengthDelta)];
+        proj.length = proj.tracks.reduce((m, t) => Math.max(m, trackLen(t)), 0);
+    }
+
     async function applyEffectToSelected(proj, cmd, params, report) {
         if (proj.selected.size === 0) {
             proj.selected = new Set(proj.tracks.map((_, i) => i));
@@ -1620,6 +1999,7 @@
         }
         const sel = [...proj.selected].sort((a, b) => a - b);
         const entry = resolvePluginEntry(cmd);
+        if (entry && entry.kind === 'nyquist') return applyNyquistEffect(proj, entry, cmd, params, report);
         const runOne = async (chan, subReport) => {
             if (!entry) return applyBuiltin(cmd, params, chan, proj.sr);
             if (nativeFor(entry)) return await runNativePlugin(entry.file, params, chan, proj.sr, subReport, proj.guard);
@@ -2104,6 +2484,8 @@
         config: cfg, ready, listMacros, loadMacroList, resolvePlugin, resolvePluginEntry, resetPluginPool,
         cancel, isCancelError, isAssetError, pluginPoolStatus,
         applyMacroText, applyMacroFile, fetchMacroText, expandMacroSteps, expandMacroFlat,
-        registerCustomMacro, unregisterCustomMacro, listCustomMacros,
+        registerCustomMacro, unregisterCustomMacro, listCustomMacros, listNyquistEffects,
+        listBuiltinEffects, listPluginEffects, describePluginParams, formatParamValue,
+        describeEffectSettings, setEffectParams, effectParamDisplay,
     };
 })(typeof window !== 'undefined' ? window : globalThis);

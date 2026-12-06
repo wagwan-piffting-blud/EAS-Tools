@@ -9,11 +9,13 @@ import * as SZ from './splicer/zip.js';
 import * as SL from './splicer/limiter.js';
 import { openAlertDialog } from './splicer/alert-ui.js';
 import { createEditor } from './splicer/editor.js';
+import * as EP from './splicer/effect-params.js';
 import { buildPanel } from './splicer/layout.js';
-import { saveFile, CODEMIRROR_DARK_THEME_NAME, CODEMIRROR_LIGHT_THEME_NAME, USES_DARK_THEME, PIPER_DEFAULT_VOICE_ID as PIPER_VOICE, resamplePcm, resamplePcmSinc, vmifyPcm, validateMarkupAndText, createNanoTtsEngine, createTtsTextEditor, ensurePiperLoaded, getPiperPcm, populateRemoteVoiceList, populateSpfyVoiceList, getSpfyEngine, getAcuEngine, parseSpfyVoiceId, getEspeakEngine, parseEspeakVoiceId, espeakRateFromSlider, espeakPitchFromSlider, bindSliderNumberPair, fetchRemoteTtsAudio, resolveVoiceBackend, readTtsProsodyControls, backendSupportsProsody, backendSupportsVolumeBoost } from './common-functions.js';
+import { saveFile, CODEMIRROR_DARK_THEME_NAME, CODEMIRROR_LIGHT_THEME_NAME, USES_DARK_THEME, resamplePcm, resamplePcmSinc, vmifyPcm, validateMarkupAndText, createNanoTtsEngine, createTtsTextEditor, ensurePiperLoaded, getPiperPcm, populateRemoteVoiceList, populateSpfyVoiceList, getSpfyEngine, getAcuEngine, parseSpfyVoiceId, getEspeakEngine, parseEspeakVoiceId, espeakRateFromSlider, espeakPitchFromSlider, bindSliderNumberPair, fetchRemoteTtsAudio, resolveVoiceBackend, readTtsProsodyControls, backendSupportsProsody, backendSupportsVolumeBoost } from './common-functions.js';
 import { createSendMenu, receive, audioFile } from './handoff.js';
 import { snapshotSelection } from './nwr-pronunciation-store.js';
 import { mountPronunciationControls } from './nwr-pronunciation-ui.js';
+import { bindSpfyVariantToggles, enhanceTtsVoiceSelect, organizeTtsVoiceSelect } from './tts-voice-picker.js';
 
 buildPanel(document.getElementById('splicer-panel'));
 
@@ -172,6 +174,20 @@ buildPanel(document.getElementById('splicer-panel'));
     let editorModeShown = null;
     let applyingMaster = false;
     let pendingMasterMacro = null;
+    let effectSettings = {};
+    const effectSettingsSig = (macroId) => (macroId && Object.prototype.hasOwnProperty.call(effectSettings, macroId) ? effectSettings[macroId] : '');
+    let effectSettingsSeq = 0;
+    let effectSettingsView = null;
+    const effectGroups = [
+        { attr: 'data-nyquist', label: 'Nyquist effects', api: 'listNyquistEffects', list: [], started: false },
+        { attr: 'data-plugins', label: 'VST plugins', api: 'listPluginEffects', list: [], started: false },
+    ];
+    const effectOptionLabel = (fx) => (fx.type === 'ladspa' ? fx.name + ' (LADSPA)' : fx.name);
+    const effectSettingsBox = panel.querySelector('[data-splice-effect-settings]');
+    const effectSettingsBody = panel.querySelector('[data-splice-effect-settings-body]');
+    const effectSettingsTitle = panel.querySelector('[data-splice-effect-settings-title]');
+    const effectSettingsStatus = panel.querySelector('[data-splice-effect-settings-status]');
+    const effectResetBtn = panel.querySelector('[data-splice-effect-reset]');
     let masterBypass = false;
     let openEffectsEditorFn = null;
     let refreshEffectsEditorFn = null;
@@ -193,6 +209,50 @@ buildPanel(document.getElementById('splicer-panel'));
     let playheadTime = 0;
     let cacheDbPromise = null;
     let voiceListLoaded = false;
+    let spfyVariantToggles = null;
+    const LAST_VOICE_KEY = 'splicer.lastVoice';
+    let wantedVoice = null;
+    let voicePicked = false;
+    let voiceChoiceLive = false;
+    let applyingVoice = false;
+    const readLastVoice = () => {
+        try {
+            return localStorage.getItem(LAST_VOICE_KEY);
+        } catch (e) {
+            return null;
+        }
+    };
+    function applyWantedVoice() {
+        if (!voiceSelect || !wantedVoice) return;
+        if (![...voiceSelect.options].some((o) => o.value === wantedVoice)) return;
+        const id = wantedVoice;
+        wantedVoice = null;
+        if (voiceSelect.value !== id) {
+            applyingVoice = true;
+            try {
+                voiceSelect.value = id;
+                voiceSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            } finally {
+                applyingVoice = false;
+            }
+        }
+        spfyVariantToggles?.sync();
+    }
+    function wantVoice(id) {
+        if (!id || voicePicked) return;
+        wantedVoice = id;
+        applyWantedVoice();
+    }
+    if (voiceSelect) {
+        voiceSelect.addEventListener('change', () => {
+            if (!voiceChoiceLive || applyingVoice) return;
+            voicePicked = true;
+            wantedVoice = null;
+            try {
+                localStorage.setItem(LAST_VOICE_KEY, voiceSelect.value);
+            } catch (e) { }
+        });
+    }
 
     const clamp = (v, min, max) => Math.min(Math.max(v, min), max);
     const LOUDNESS_DBFS_DEFAULT = -16;
@@ -308,6 +368,7 @@ buildPanel(document.getElementById('splicer-panel'));
             vmifyEnabled ? '1' : '0',
             vmifyEnabled ? (vmifyIntensityInput?.value ?? '') : '',
             macroId === 'CHAIN' ? chainSig() : '',
+            effectSettingsSig(macroId),
             macroLevelSig(),
             state.pcm.length,
             state.sampleRate,
@@ -2139,6 +2200,8 @@ buildPanel(document.getElementById('splicer-panel'));
                 option.textContent = v.label || v.id;
                 voiceSelect.appendChild(option);
             }
+            organizeTtsVoiceSelect(voiceSelect);
+            applyWantedVoice();
         };
         if (window.EASNativeSpeech) {
             try {
@@ -2189,6 +2252,8 @@ buildPanel(document.getElementById('splicer-panel'));
 
     const getVoiceList = async () => {
         if (!voiceSelect || voiceListLoaded) return;
+        organizeTtsVoiceSelect(voiceSelect);
+        const enhanced = enhanceTtsVoiceSelect(voiceSelect);
 
         await populateSpfyVoiceList({
             selectElement: voiceSelect,
@@ -2196,6 +2261,7 @@ buildPanel(document.getElementById('splicer-panel'));
                 if (ttsStatus) ttsStatus.textContent = "Failed to load the Speechify voice list.";
             },
         });
+        applyWantedVoice();
 
         const ok = await populateRemoteVoiceList({
             selectElement: voiceSelect,
@@ -2204,7 +2270,16 @@ buildPanel(document.getElementById('splicer-panel'));
                 if (ttsStatus) ttsStatus.textContent = "Failed to load external voices; WASM only.";
             },
         });
+        applyWantedVoice();
         await addIosNativeVoices();
+        organizeTtsVoiceSelect(voiceSelect);
+        await enhanced;
+        spfyVariantToggles = spfyVariantToggles || bindSpfyVariantToggles(voiceSelect, {
+            container: panel.querySelector('#ttsSpfyVariants2'),
+            khz16: panel.querySelector('#ttsSpfy16k2'),
+            s2m: panel.querySelector('#ttsSpfyS2m2'),
+        });
+        applyWantedVoice();
         if (!ok) return;
 
         voiceListLoaded = true;
@@ -2547,6 +2622,7 @@ buildPanel(document.getElementById('splicer-panel'));
 
     const restoreFromCache = async () => {
         const payload = await loadProject();
+        wantVoice(readLastVoice() || payload?.ttsVoiceSelection || null);
         const restored = projectFromPayload(payload);
         const lost = restored ? await dropMissingDisk(restored) : 0;
         if (lost) setTimeout(() => persistStatus(`${lost} clip${lost === 1 ? '' : 's'} from large files were removed because the files are no longer in device storage.`, false), 1100);
@@ -2563,7 +2639,6 @@ buildPanel(document.getElementById('splicer-panel'));
             drawWaveform();
             return;
         }
-        voiceSelect.value = payload.ttsVoiceSelection || PIPER_VOICE;
         ttsInput.value = payload.ttsText || '';
         spliceSilenceInput.value = payload.spliceSilenceInput ?? 0.5;
         if (restored.master) {
@@ -2725,6 +2800,7 @@ buildPanel(document.getElementById('splicer-panel'));
         }
 
         addAudacityMacrosToSelect();
+        addEffectGroupsToSelect();
         if (customGroup) macroSelect.insertBefore(customGroup, macroSelect.querySelector('optgroup[data-sox]'));
         updateChainOption();
         if (previous) macroSelect.value = previous;
@@ -2762,6 +2838,282 @@ buildPanel(document.getElementById('splicer-panel'));
         if (keep && macroSelect.value !== keep) macroSelect.value = keep;
         restoreAudMacroSelection();
     }
+
+    function addEffectGroupsToSelect() {
+        if (!macroSelect) return;
+        const keep = macroSelect.value;
+        let anchor = macroSelect.querySelector('optgroup[data-aud]');
+        for (const group of effectGroups) {
+            let grp = macroSelect.querySelector('optgroup[' + group.attr + ']');
+            if (!grp && group.list.length) {
+                grp = document.createElement('optgroup');
+                grp.label = group.label;
+                grp.setAttribute(group.attr, '1');
+                macroSelect.insertBefore(grp, anchor ? anchor.nextSibling : (macroSelect.querySelector('optgroup[data-custom]') || macroSelect.querySelector('optgroup[data-sox]')));
+            }
+            if (!grp) continue;
+            const have = new Set(Array.from(grp.children).map((o) => o.value));
+            group.list.forEach((fx) => {
+                if (have.has(fx.id)) return;
+                const opt = document.createElement('option');
+                opt.value = fx.id;
+                opt.textContent = effectOptionLabel(fx);
+                grp.appendChild(opt);
+            });
+            anchor = grp;
+        }
+        if (keep && macroSelect.value !== keep) macroSelect.value = keep;
+        restoreAudMacroSelection();
+    }
+    function ensureEffectGroups() {
+        const engine = window.AudacityMacroEngine;
+        if (!engine) return;
+        for (const group of effectGroups) {
+            if (group.started || typeof engine[group.api] !== 'function') continue;
+            group.started = true;
+            engine[group.api]()
+                .then((list) => {
+                    group.list = list || [];
+                    syncEffectSettingsToEngine();
+                    addEffectGroupsToSelect();
+                    renderEffectSettings();
+                })
+                .catch((e) => {
+                    group.started = false;
+                    console.warn('[Splicer] ' + group.label + ' unavailable:', e);
+                });
+        }
+    }
+
+    function effectForId(id) {
+        for (const group of effectGroups) {
+            const fx = group.list.find((f) => f.id === id);
+            if (fx) return fx;
+        }
+        return null;
+    }
+
+    function syncEffectSettingsToEngine() {
+        const engine = window.AudacityMacroEngine;
+        if (!engine || typeof engine.setEffectParams !== 'function') return;
+        for (const group of effectGroups) {
+            for (const fx of group.list) {
+                const params = Object.prototype.hasOwnProperty.call(effectSettings, fx.id) ? effectSettings[fx.id] : null;
+                engine.setEffectParams(fx.macroFile, params);
+            }
+        }
+    }
+
+    function setEffectParamsFor(fx, params) {
+        if (params === null) delete effectSettings[fx.id];
+        else effectSettings[fx.id] = params;
+        const engine = window.AudacityMacroEngine;
+        if (engine && typeof engine.setEffectParams === 'function') engine.setEffectParams(fx.macroFile, params);
+        invalidateMacroPreview();
+        scheduleMacroWaveformUpdate();
+        commitMaster('change effect settings');
+    }
+
+    function showEffectNote(text) {
+        if (!effectSettingsStatus) return;
+        effectSettingsStatus.textContent = text || '';
+        effectSettingsStatus.style.color = text ? (USES_DARK_THEME ? '#f48383' : '#b00000') : '';
+    }
+
+    function commitEffectView(view) {
+        const params = EP.paramsFromValues(view.desc.controls, view.values, view.desc.sortKeys);
+        const defaults = EP.paramsFromValues(view.desc.controls, EP.defaultValues(view.desc.controls), view.desc.sortKeys);
+        setEffectParamsFor(view.fx, params === defaults ? null : params);
+        if (effectResetBtn) effectResetBtn.disabled = params === defaults;
+    }
+
+    let effectFieldSeq = 0;
+    function effectControlRow(view, ctrl) {
+        const id = 'spliceFx' + (++effectFieldSeq);
+        const label = document.createElement('label');
+        label.htmlFor = id;
+        label.textContent = ctrl.label;
+        const nodes = [label];
+        const value = view.values.get(ctrl.key);
+        if (ctrl.kind === 'choice') {
+            const select = document.createElement('select');
+            select.id = id;
+            select.className = 'splice-effect-wide';
+            for (const choice of ctrl.choices) {
+                const opt = document.createElement('option');
+                opt.value = choice.value;
+                opt.textContent = choice.label;
+                select.appendChild(opt);
+            }
+            select.value = value;
+            select.addEventListener('change', () => {
+                view.values.set(ctrl.key, select.value);
+                showEffectNote('');
+                commitEffectView(view);
+            });
+            nodes.push(select);
+            return nodes;
+        }
+        if (ctrl.kind === 'text') {
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.id = id;
+            input.className = 'splice-effect-wide';
+            input.value = value;
+            input.addEventListener('change', () => {
+                view.values.set(ctrl.key, input.value);
+                showEffectNote('');
+                commitEffectView(view);
+            });
+            nodes.push(input);
+            return nodes;
+        }
+        const number = document.createElement('input');
+        number.type = 'number';
+        number.id = id;
+        number.step = ctrl.integer ? '1' : 'any';
+        if (Number.isFinite(ctrl.min)) number.min = String(ctrl.min);
+        if (Number.isFinite(ctrl.max)) number.max = String(ctrl.max);
+        number.value = EP.formatNumber(value);
+        const shown = document.createElement('span');
+        shown.className = 'splice-effect-value';
+        shown.textContent = ctrl.display !== undefined ? ctrl.display : (ctrl.units || '');
+        let slider = null;
+        if (EP.hasSlider(ctrl)) {
+            slider = document.createElement('input');
+            slider.type = 'range';
+            slider.min = String(ctrl.min);
+            slider.max = String(ctrl.max);
+            slider.step = String(EP.sliderStep(ctrl));
+            slider.value = String(value);
+            slider.setAttribute('aria-label', ctrl.label + ' slider');
+        }
+        const refreshDisplay = (v) => {
+            if (ctrl.display === undefined || ctrl.index === undefined) return;
+            const engine = window.AudacityMacroEngine;
+            if (!engine || typeof engine.effectParamDisplay !== 'function') return;
+            const seq = (shown.dataset.seq = String(Number(shown.dataset.seq || 0) + 1));
+            engine.effectParamDisplay(view.fx.macroFile, ctrl.index, v).then((text) => {
+                if (shown.dataset.seq === seq) shown.textContent = text;
+            }).catch(() => {});
+        };
+        if (value !== ctrl.value) refreshDisplay(value);
+        const apply = (raw, from) => {
+            const fit = EP.fitControlValue(ctrl, raw, view.values.get(ctrl.key));
+            view.values.set(ctrl.key, fit.value);
+            if (from !== number) number.value = EP.formatNumber(fit.value);
+            if (slider && from !== slider) slider.value = String(fit.value);
+            refreshDisplay(fit.value);
+            return fit;
+        };
+        number.addEventListener('change', () => {
+            const fit = apply(number.value, number);
+            number.value = EP.formatNumber(fit.value);
+            showEffectNote(fit.note);
+            commitEffectView(view);
+        });
+        if (slider) {
+            slider.addEventListener('input', () => apply(slider.value, slider));
+            slider.addEventListener('change', () => {
+                apply(slider.value, slider);
+                showEffectNote('');
+                commitEffectView(view);
+            });
+            nodes.push(slider);
+        } else {
+            number.classList.add('splice-effect-wide');
+        }
+        nodes.push(number);
+        if (slider) nodes.push(shown);
+        else if (shown.textContent) {
+            shown.classList.add('splice-effect-wide');
+            nodes.push(shown);
+        }
+        return nodes;
+    }
+
+    function rawParamsRow(view) {
+        const id = 'spliceFx' + (++effectFieldSeq);
+        const label = document.createElement('label');
+        label.htmlFor = id;
+        label.textContent = 'Parameters';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.id = id;
+        input.className = 'splice-effect-wide';
+        input.placeholder = 'Key="Value" parameters';
+        input.value = Object.prototype.hasOwnProperty.call(effectSettings, view.fx.id) ? effectSettings[view.fx.id] : view.desc.defaults;
+        input.addEventListener('change', () => {
+            const text = input.value.trim();
+            setEffectParamsFor(view.fx, text && text !== view.desc.defaults ? text : null);
+            if (effectResetBtn) effectResetBtn.disabled = !Object.prototype.hasOwnProperty.call(effectSettings, view.fx.id);
+        });
+        const note = document.createElement('p');
+        note.className = 'splice-effect-note status-line';
+        note.textContent = 'This plug-in can\'t list its settings. Leave this empty to run it at its own defaults.';
+        return [label, input, note];
+    }
+
+    async function renderEffectSettings() {
+        if (!effectSettingsBox || !effectSettingsBody || !macroSelect) return;
+        const fx = effectForId(macroSelect.value);
+        const seq = ++effectSettingsSeq;
+        if (!fx) {
+            effectSettingsBox.hidden = true;
+            effectSettingsBody.textContent = '';
+            effectSettingsView = null;
+            return;
+        }
+        const engine = window.AudacityMacroEngine;
+        if (!engine || typeof engine.describeEffectSettings !== 'function') return;
+        effectSettingsBox.hidden = false;
+        if (effectSettingsTitle) effectSettingsTitle.textContent = effectOptionLabel(fx) + ' settings';
+        if (!effectSettingsView || effectSettingsView.fx !== fx) {
+            effectSettingsBody.textContent = '';
+            showEffectNote('');
+            if (effectSettingsStatus) effectSettingsStatus.textContent = 'Reading the settings...';
+        }
+        let desc;
+        try {
+            desc = await engine.describeEffectSettings(fx.macroFile);
+        } catch (e) {
+            desc = null;
+            console.warn('[Splicer] could not read the settings of ' + fx.name + ':', e);
+        }
+        if (seq !== effectSettingsSeq) return;
+        showEffectNote(desc ? '' : 'Could not read this effect\'s settings.');
+        if (!desc) return;
+        const own = Object.prototype.hasOwnProperty.call(effectSettings, fx.id);
+        const view = { fx, desc, values: EP.controlValues(desc.controls, own ? effectSettings[fx.id] : desc.defaults) };
+        effectSettingsView = view;
+        const nodes = [];
+        const editable = desc.controls.filter((c) => c.kind !== 'note');
+        for (const ctrl of desc.controls) {
+            if (ctrl.kind === 'note') {
+                if (!ctrl.label) continue;
+                const note = document.createElement('p');
+                note.className = 'splice-effect-note';
+                note.textContent = ctrl.label;
+                nodes.push(note);
+            } else {
+                nodes.push(...effectControlRow(view, ctrl));
+            }
+        }
+        if (!editable.length) nodes.push(...rawParamsRow(view));
+        effectSettingsBody.replaceChildren(...nodes);
+        if (effectResetBtn) effectResetBtn.disabled = !own;
+    }
+
+    if (effectResetBtn) {
+        effectResetBtn.addEventListener('click', () => {
+            const view = effectSettingsView;
+            if (!view) return;
+            setEffectParamsFor(view.fx, null);
+            effectSettingsView = null;
+            renderEffectSettings();
+        });
+    }
+    if (macroSelect) macroSelect.addEventListener('change', () => { renderEffectSettings(); });
 
     function setupMacroCombo() {
         if (!macroSelect || macroSelect.dataset.comboReady === '1') return;
@@ -3184,42 +3536,6 @@ buildPanel(document.getElementById('splicer-panel'));
     const MAX_CHAIN_STEPS = 250;
     const CHAIN_STORAGE_KEY = 'splicer.macroChain';
 
-    const CHAIN_BUILTIN_EFFECTS = [
-        { cmd: 'Amplify', params: 'Ratio="0.70794578"' },
-        { cmd: 'Normalize', params: 'PeakLevel="-1"' },
-        { cmd: 'LoudnessNormalization', params: 'NormalizeTo="1" RMSLevel="-20" DualMono="1"' },
-        { cmd: 'Compressor', params: 'Threshold="-12" Ratio="2" AttackTime="0.2" ReleaseTime="1" NoiseFloor="-40" Normalize="1" UsePeak="0"' },
-        { cmd: 'Limiter', params: 'type="SoftLimit" thresh="-6" hold="10" makeup="No" gain-L="0" gain-R="0"' },
-        { cmd: 'NoiseGate', params: 'threshold="-48" level-reduction="-12" attack="250" gate-freq="0" low-cut="None"' },
-        { cmd: 'PopMute', params: 'thresh="-6" floor="-24" look="10" rel="10"' },
-        { cmd: 'High-passFilter', params: 'frequency="200" rolloff="dB12"' },
-        { cmd: 'Low-passFilter', params: 'frequency="3000" rolloff="dB12"' },
-        { cmd: 'BassAndTreble', params: 'Bass="10" Treble="0" Gain="0" Link_Sliders="0"' },
-        { cmd: 'ParametricEq', params: 'freq="1000" width="5" gain="-6"' },
-        { cmd: 'NotchFilter', params: 'frequency="60" q="1"' },
-        { cmd: 'MultibandEq', params: 'bands="10" band="3" gain="6"' },
-        { cmd: 'ChebyshevTypeIFilter', params: 'fType="Lowpass" order="4" fc="3000" ripple="0.05"' },
-        { cmd: 'CombFilter', params: 'f="440" decay="0.025" norm-level="0.95"' },
-        { cmd: 'Distortion', params: 'Type="Leveller" Threshold_dB="-10.457575" Noise_Floor="-70" Parameter_1="84" Parameter_2="14" Repeats="3" DC_Block="0"' },
-        { cmd: 'Clipper', params: 'tube="Yes"' },
-        { cmd: 'TapeSaturationLimiter', params: 'thres="-3" ratio="2" hfhz="4500" hfgain="-5" makeup="Off"' },
-        { cmd: 'HarmonicEnhancer', params: '' },
-        { cmd: 'NoiseThing', params: '' },
-        { cmd: 'Echo', params: 'Delay="1" Decay="0.5"' },
-        { cmd: 'Delay', params: 'delay-type="Regular" delay="0.3" dgain="-6" number="5" shift="0"' },
-        { cmd: 'Phaser', params: 'Stages="2" DryWet="128" Freq="0.4" Phase="0" Depth="100" Feedback="0" Gain="-6"' },
-        { cmd: 'Tremolo', params: 'wave="Sine" lfo="4" wet="40" phase="0"' },
-        { cmd: 'Flanger(linear)', params: '' },
-        { cmd: 'RandomAmplitudeModulation', params: 'maxspeed="0.5" factor="80"' },
-        { cmd: 'RandomPitchModulation', params: 'depth="0.1" maxspeed="0.5" factor="80" maxdepth="0.5"' },
-        { cmd: 'ChangeSpeed', params: 'Percentage="10"' },
-        { cmd: 'StudioFadeOut', params: '' },
-        { cmd: 'FadeIn', params: '' },
-        { cmd: 'FadeOut', params: '' },
-        { cmd: 'Reverse', params: '' },
-        { cmd: 'Invert', params: '' },
-    ];
-
     const CHAIN_MIX_MIN = SR.MIX_MIN;
     const CHAIN_MIX_MAX = SR.MIX_MAX;
     const CHAIN_GAIN_MIN_DB = SR.GAIN_MIN_DB;
@@ -3572,6 +3888,7 @@ buildPanel(document.getElementById('splicer-panel'));
             const walk = (node, group) => {
                 for (const child of node.children) {
                     if (child.tagName === 'OPTGROUP') {
+                        if (effectGroups.some((g) => child.hasAttribute(g.attr))) continue;
                         walk(child, child.label || '');
                     } else if (child.tagName === 'OPTION') {
                         const value = child.value;
@@ -3582,8 +3899,16 @@ buildPanel(document.getElementById('splicer-panel'));
                 }
             };
             walk(macroSelect, '');
-            for (const fx of CHAIN_BUILTIN_EFFECTS) {
-                rows.push({ id: 'CMD:' + fx.cmd, label: fx.cmd, group: 'Audacity built-in effects', params: fx.params });
+            const engine = window.AudacityMacroEngine;
+            const builtins = engine && typeof engine.listBuiltinEffects === 'function' ? engine.listBuiltinEffects() : [];
+            for (const fx of builtins) {
+                rows.push({ id: 'CMD:' + fx.cmd, label: fx.name, group: 'Audacity built-in effects', params: fx.params });
+            }
+            for (const group of effectGroups) {
+                for (const fx of group.list) {
+                    const describe = fx.type === 'vst';
+                    rows.push({ id: 'CMD:' + fx.cmd, label: effectOptionLabel(fx), group: group.label, params: describe ? null : fx.params });
+                }
             }
             return rows;
         };
@@ -3743,6 +4068,22 @@ buildPanel(document.getElementById('splicer-panel'));
                 chainEditorStatus('Adding "' + label + '" would exceed the budget of ' + MAX_CHAIN_STEPS + ' effect steps (chain has ' + total + ', this adds ' + steps + ').');
                 return;
             }
+            if (params === null) {
+                const engine = window.AudacityMacroEngine;
+                params = '';
+                if (engine && typeof engine.describePluginParams === 'function') {
+                    chainEditorStatus('Reading the settings of "' + label + '"...');
+                    try {
+                        params = await engine.describePluginParams(id.slice(4));
+                    } catch (e) {
+                        console.warn('[Splicer] could not read the settings of ' + label + ':', e);
+                    }
+                }
+                if (target.items.length >= MAX_CHAIN_ITEMS) {
+                    chainEditorStatus('Chain is full (max ' + MAX_CHAIN_ITEMS + ' macros).');
+                    return;
+                }
+            }
             const index = Math.max(0, Math.min(target.items.length, at));
             target.items.splice(index, 0, { id, label, steps, params: params || '', mix: CHAIN_MIX_MAX, gainDb: 0 });
             target.mutated('add effect');
@@ -3806,7 +4147,7 @@ buildPanel(document.getElementById('splicer-panel'));
                 data = null;
             }
             if (data && data.t === 'A' && typeof data.id === 'string') {
-                addChainItem(data.id, data.label || data.id, idx, data.params || '');
+                addChainItem(data.id, data.label || data.id, idx, data.params === null ? null : (data.params || ''));
             } else if (data === null && raw.startsWith('C|')) {
                 const from = parseInt(raw.slice(2), 10);
                 if (Number.isFinite(from)) {
@@ -3958,6 +4299,7 @@ buildPanel(document.getElementById('splicer-panel'));
         window.AudacityMacroEngine.loadMacroList()
             .then(() => addAudacityMacrosToSelect())
             .catch((e) => console.warn('[Splicer] Audacity macro list unavailable:', e));
+        ensureEffectGroups();
     }
 
     let audacityMacrosStarted = false;
@@ -3967,6 +4309,7 @@ buildPanel(document.getElementById('splicer-panel'));
         window.AudacityMacroEngine.ready()
             .then(() => addAudacityMacrosToSelect())
             .catch((e) => console.warn('[Splicer] Audacity macro engine unavailable:', e));
+        ensureEffectGroups();
     }
 
     async function loadSoxMacroDefs() {
@@ -4306,6 +4649,7 @@ buildPanel(document.getElementById('splicer-panel'));
             vmifyEnabled ? '1' : '0',
             vmifyEnabled ? (vmifyIntensityInput?.value ?? '') : '',
             (macroId || '').toUpperCase() === 'CHAIN' ? chainSig() : '',
+            effectSettingsSig(macroId),
             macroLevelSig(),
         ].join('|');
     };
@@ -4331,6 +4675,7 @@ buildPanel(document.getElementById('splicer-panel'));
             vmifyEnabled ? '1' : '0',
             vmifyEnabled ? (vmifyIntensityInput?.value ?? '') : '',
             (macroId || '').toUpperCase() === 'CHAIN' ? chainSig() : '',
+            effectSettingsSig(macroId),
             macroLevelSig(),
         ].join('|');
     };
@@ -5037,6 +5382,7 @@ buildPanel(document.getElementById('splicer-panel'));
     function captureMaster() {
         return {
             macroId: pendingMasterMacro || (macroSelect && macroSelect.value) || 'FLAT',
+            ...(Object.keys(effectSettings).length ? { effectParams: { ...effectSettings } } : {}),
             chain: macroChain.map(SR.cleanItem),
             level: getMacroLevel(),
             loudness: spliceLoudnessInput ? spliceLoudnessInput.value : String(LOUDNESS_DBFS_DEFAULT),
@@ -5071,6 +5417,14 @@ buildPanel(document.getElementById('splicer-panel'));
             macroChain = (m.chain || []).filter((it) => it && typeof it.id === 'string' && it.id).slice(0, MAX_CHAIN_ITEMS).map(SR.cleanItem);
             persistMacroChain();
             updateChainOption();
+            effectSettings = {};
+            if (m.effectParams && typeof m.effectParams === 'object') {
+                for (const [id, params] of Object.entries(m.effectParams)) {
+                    if (typeof params === 'string') effectSettings[id] = params;
+                }
+            }
+            effectSettingsView = null;
+            syncEffectSettingsToEngine();
             if (macroStrengthInput) macroStrengthInput.value = String(chainItemMix(m.level));
             if (macroVolumeInput) macroVolumeInput.value = String(chainItemGainDb(m.level));
             if (spliceLoudnessInput && m.loudness !== undefined && m.loudness !== null) spliceLoudnessInput.value = m.loudness;
@@ -5093,6 +5447,7 @@ buildPanel(document.getElementById('splicer-panel'));
             syncVmifyUi();
             setMasterMacro(m.macroId || 'FLAT');
             syncMacroLevelUi();
+            renderEffectSettings();
             invalidateMacroPreview();
             scheduleMacroWaveformUpdate();
         } finally {
@@ -5152,7 +5507,8 @@ buildPanel(document.getElementById('splicer-panel'));
         const macro = macroLabelFor(m.macroId);
         if (macro) {
             const mix = chainItemMix(m.level), gainDb = chainItemGainDb(m.level);
-            parts.push(macro + (mix !== CHAIN_MIX_MAX ? ' at ' + mix + '%' : '') + (gainDb ? ' ' + (gainDb > 0 ? '+' : '') + gainDb + ' dB' : ''));
+            const custom = m.effectParams && Object.prototype.hasOwnProperty.call(m.effectParams, m.macroId) ? ' (custom settings)' : '';
+            parts.push(macro + custom + (mix !== CHAIN_MIX_MAX ? ' at ' + mix + '%' : '') + (gainDb ? ' ' + (gainDb > 0 ? '+' : '') + gainDb + ' dB' : ''));
         }
         if (m.vmify?.on) parts.push('VM effect');
         if (m.bitcrush?.on) parts.push('Bitcrush');
@@ -5631,6 +5987,7 @@ buildPanel(document.getElementById('splicer-panel'));
     ensureAudacityMacroList();
     bindEvents();
     drawWaveform();
+    voiceChoiceLive = true;
     restoreFromCache().then(() => {
         restoreDone = true;
         sweepDiskFiles();

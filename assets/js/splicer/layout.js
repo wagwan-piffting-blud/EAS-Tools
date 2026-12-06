@@ -82,6 +82,7 @@ const TEMPLATE = `
                 <button type="button" data-splice-tts-generate class="splice-go">Generate &amp; Append</button>
                 <button type="button" data-splice-tts-clear title="Delete all the text in the box">Clear Text</button>
             </div>
+            <div id="ttsSpfyVariants2" class="splice-check tts-spfy-variants" hidden><input type="checkbox" id="ttsSpfy16k2"><label for="ttsSpfy16k2">16 kHz audio</label> <input type="checkbox" id="ttsSpfyS2m2"><label for="ttsSpfyS2m2">CRS mode (Speechify 2 unit selection)</label></div>
             <div id="ttsRatePitchControls2" class="splice-sliders">${slider('ttsRate2', 'Speed', 'Speech speed value', 'ttsRate2Number', 'ttsRateReset2')}${slider('ttsPitch2', 'Pitch', 'Speech pitch value', 'ttsPitch2Number', 'ttsPitchReset2')}${slider('ttsVolume2', 'Volume', 'Speech volume value', 'ttsVolume2Number', 'ttsVolume2Reset', ' id="ttsVolume2Row"')}${VOLUME_NOTE}
             </div>
             <div id="shouldBitcrushSpeechifyContainer2" class="splice-check" hidden><input type="checkbox" id="shouldBitcrushSpeechify2" name="shouldBitcrushSpeechify2"><label for="shouldBitcrushSpeechify2">"VM-sounding" Speechify output</label></div>
@@ -125,6 +126,14 @@ const TEMPLATE = `
             <div id="bitcrushOptions" class="splice-opts" hidden>${num('bitcrush-bits', 'Bit depth (1-16)', 'data-splice-bitcrush-bits', 1, 16, 1, 8)}${num('bitcrush-downsample', 'Downsample (1 = off)', 'data-splice-bitcrush-downsample', 1, 64, 1, 1)}
             </div>
             <div id="vmifyOptions" class="splice-opts" hidden>${num('vmify-intensity', '"VM-sounding" intensity (0-3)', 'data-splice-vmify-intensity', 0, 3, 0.01, 1)}
+            </div>
+        </fieldset>
+        <fieldset class="splice-lofi splice-effect-settings" data-splice-effect-settings hidden>
+            <legend data-splice-effect-settings-title>Effect settings</legend>
+            <div class="splice-effect-grid" data-splice-effect-settings-body></div>
+            <div class="splice-effect-actions">
+                <span class="status-line" role="status" data-splice-effect-settings-status></span>
+                <button type="button" data-splice-effect-reset>Reset to Defaults</button>
             </div>
         </fieldset>
         </div>

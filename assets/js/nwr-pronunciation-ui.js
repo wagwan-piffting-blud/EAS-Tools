@@ -80,7 +80,7 @@ export function mountPronunciationControls({ anchor, suffix = '', getText = () =
         el('div', { class: 'nwr-pron__row' }, [enabled, el('label', { for: enabled.id, text: ' Use NWS pronunciations, speed and pauses' })]),
         el('div', { class: 'nwr-pron__row' }, [el('label', { for: select.id, text: 'Office or transmitter: ' }), select]),
         el('div', { class: 'nwr-pron__row' }, [ttsReady, el('label', { for: ttsReady.id, text: ' TTS-ready output (BMH formatting)' })]),
-        el('p', { id: id('TtsReadyHint'), class: 'inline-note', text: 'Formats the text the way the NWS Broadcast Message Handler does before VT Paul reads it: removes bullets and line breaks, capitalizes every word and drops punctuation-only fragments. Only the text is changed.' }),
+        el('p', { id: id('TtsReadyHint'), class: 'inline-note', text: 'Formats the text the way NOAA Weather Radio prepares it before VT Paul reads it: the NWRWAVES clean-up (ellipses become commas, bullets and parentheses go, "1030 PM" becomes "10:30 PM", "I-35" becomes "Interstate 35"), then the Broadcast Message Handler joins the lines and capitalizes every word. Only the text is changed.' }),
         summary,
         el('div', { class: 'nwr-pron__row' }, [previewButton, document.createTextNode(' '), editButton]),
         previewOut,

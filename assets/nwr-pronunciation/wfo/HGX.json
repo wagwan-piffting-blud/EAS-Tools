@@ -5,8 +5,8 @@
         "type": "wfo",
         "id": "HGX"
     },
-    "rev": 2,
-    "updatedAt": "2026-11-01",
+    "rev": 3,
+    "updatedAt": "2026-11-25",
     "voices": [
         "paul"
     ],
@@ -27,6 +27,10 @@
         {
             "id": "nwr-discord",
             "title": "NWR Reference Discord, office pronunciation channels"
+        },
+        {
+            "id": "community",
+            "title": "EAS Tools community submissions"
         }
     ],
     "prosody": {
@@ -35,7 +39,10 @@
             "verified": true
         },
         "commaPauseMs": null,
-        "periodPauseMs": null
+        "periodPauseMs": {
+            "value": 930,
+            "notes": "Community submission sub_02be5698f9d271de"
+        }
     },
     "entries": [
         {

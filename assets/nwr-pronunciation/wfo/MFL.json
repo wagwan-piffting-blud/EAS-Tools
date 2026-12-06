@@ -5,8 +5,8 @@
         "type": "wfo",
         "id": "MFL"
     },
-    "rev": 2,
-    "updatedAt": "2026-11-01",
+    "rev": 3,
+    "updatedAt": "2026-11-22",
     "voices": [
         "paul"
     ],
@@ -27,29 +27,24 @@
         {
             "id": "office-speeds",
             "title": "NWS office speeds sheet (NWR Reference community)"
+        },
+        {
+            "id": "community",
+            "title": "EAS Tools community submissions"
         }
     ],
     "prosody": {
         "speed": {
-            "value": 115,
-            "verified": false,
-            "notes": "Office speed sheet (green, 2026-11-01).",
-            "variants": [
-                {
-                    "value": 109,
-                    "label": "Station ID ONLY for ALL MFL Stations"
-                }
-            ]
+            "value": 124,
+            "notes": "Community submission sub_cbe9e760a688334b"
         },
         "commaPauseMs": {
-            "value": 225,
-            "verified": false,
-            "notes": "Office speed sheet (green, 2026-11-01)."
+            "value": 200,
+            "notes": "Community submission sub_cbe9e760a688334b"
         },
         "periodPauseMs": {
-            "value": 940,
-            "verified": false,
-            "notes": "Office speed sheet (green, 2026-11-01)."
+            "value": 930,
+            "notes": "Community submission sub_cbe9e760a688334b"
         }
     },
     "entries": [],

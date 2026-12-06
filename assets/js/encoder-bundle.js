@@ -5,6 +5,7 @@ import { bindExportControls, describeExport, exportChoices, exportFileName, load
 import { addCustomEvent, removeCustomEvent, readCustomEvents, customEventTable, onCustomEventsChange } from './custom-events.js';
 import { addCustomLocation, removeCustomLocation, readCustomLocations, customLocationName, onCustomLocationsChange } from './custom-locations.js';
 import { mountPronunciationControls } from './nwr-pronunciation-ui.js';
+import { bindSpfyVariantToggles, copyTtsVoiceGroup, enhanceTtsVoiceSelect, organizeTtsVoiceSelect, ttsVoiceBridgeEntries } from './tts-voice-picker.js';
 import { entryKey, summarizePlan } from './nwr-pronunciation.js';
 import { readSelection as readPronunciationSelection, writeSelection as writePronunciationSelection, onSelectionChange as onPronunciationSelectionChange, readPersonal as readPersonalPronunciations, readSubmissions as readPronunciationSubmissions } from './nwr-pronunciation-store.js';
 import { STATUS_LABELS as PRONUNCIATION_STATUS_LABELS, checkSubmission, draftEntry as draftPronunciation, editorSnapshot, exportPersonalText as exportPersonalPronunciationText, importPersonalText as importPersonalPronunciationText, loadEditorContext, planSubmissions, removePersonalByKey, savePersonalDraft, sendSubmissions, turnOffShared, withdrawSubmission } from './nwr-pronunciation-editing.js';
@@ -1491,8 +1492,12 @@ async function fetchAndStore() {
 
     const voiceBackendMap = {};
 
+    let spfyVariantToggles = null;
+
     async function getVoiceList() {
         const voiceListElement = document.getElementById("ttsVoice");
+        organizeTtsVoiceSelect(voiceListElement);
+        const enhanced = enhanceTtsVoiceSelect(voiceListElement);
 
         await populateSpfyVoiceList({
             selectElement: voiceListElement,
@@ -1505,6 +1510,13 @@ async function fetchAndStore() {
             reportError: (error) => addStatus("Error fetching voice list: " + error.message + ". There will not be any voices available from the TTS service, only the in-browser WebAssembly voice.", "ERROR"),
         });
 
+        organizeTtsVoiceSelect(voiceListElement);
+        await enhanced;
+        spfyVariantToggles = spfyVariantToggles || bindSpfyVariantToggles(voiceListElement, {
+            container: document.getElementById("ttsSpfyVariants"),
+            khz16: document.getElementById("ttsSpfy16k"),
+            s2m: document.getElementById("ttsSpfyS2m"),
+        });
         voiceListElement.dispatchEvent(new Event('change'));
     }
 
@@ -3640,6 +3652,7 @@ async function fetchAndStore() {
 
         addStatus("Loaded saved encoder settings!");
         syncDasdecLanguageUi();
+        spfyVariantToggles?.sync();
     }
 
     applyProfileSilenceDefaults(
@@ -3845,8 +3858,8 @@ async function fetchAndStore() {
         const select = document.getElementById("ttsVoice");
         if (!select) return [];
         return Array.from(select.options)
-            .filter((opt) => !opt.disabled && opt.value && (/spanish/i.test(opt.textContent) || /^espeak:es\b/i.test(opt.value)))
-            .map((opt) => ({ id: opt.value, label: opt.textContent.trim() }));
+            .filter((opt) => !opt.disabled && !opt.hidden && opt.value && (/spanish/i.test(opt.textContent) || /^espeak:es\b/i.test(opt.value)))
+            .map((opt) => ({ id: opt.value, label: opt.textContent.trim(), source: opt }));
     }
 
     function savedSpanishVoice() {
@@ -3864,7 +3877,9 @@ async function fetchAndStore() {
         const wanted = select.dataset.wanted || select.value || savedSpanishVoice();
         const current = Array.from(select.options).map((opt) => opt.value).join("|");
         if (current !== choices.map((c) => c.id).join("|")) {
-            select.replaceChildren(...choices.map((c) => new Option(c.label, c.id)));
+            select.replaceChildren(...choices.map((c) => copyTtsVoiceGroup(c.source, new Option(c.label, c.id))));
+            organizeTtsVoiceSelect(select);
+            enhanceTtsVoiceSelect(select);
         }
         const pick = choices.find((c) => c.id === wanted)
             || ["espeak:es-419", "VW Violeta", "Speechify Javier", "Speechify Paulina"].map((id) => choices.find((c) => c.id === id)).find(Boolean)
@@ -4417,13 +4432,7 @@ async function fetchAndStore() {
             }
             window.EASBridge.send('encoder:canadaFipsData', { entries: canadaArr });
 
-            const voicesArr = [];
-            const voiceEl = document.getElementById('ttsVoice');
-            if (voiceEl) {
-                for (const opt of voiceEl.options) {
-                    voicesArr.push({ id: opt.value, label: opt.textContent });
-                }
-            }
+            const voicesArr = ttsVoiceBridgeEntries(document.getElementById('ttsVoice'));
             window.EASBridge.send('encoder:voicesData', { voices: voicesArr });
             sendNwrPronunciationData();
 

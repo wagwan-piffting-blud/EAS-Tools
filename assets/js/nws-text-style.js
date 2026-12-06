@@ -12,7 +12,7 @@ const SENDER_ALIASES = {
     NSTU: 'PPG',
 };
 
-const STATE_NAMES = {
+export const STATE_NAMES = {
     AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California',
     CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia',
     FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois',

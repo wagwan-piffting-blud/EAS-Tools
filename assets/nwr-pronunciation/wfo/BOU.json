@@ -5,8 +5,8 @@
         "type": "wfo",
         "id": "BOU"
     },
-    "rev": 4,
-    "updatedAt": "2026-11-01",
+    "rev": 5,
+    "updatedAt": "2026-11-10",
     "voices": [
         "paul"
     ],
@@ -59,14 +59,15 @@
         {
             "id": "akron",
             "match": "Akron",
+            "caseSensitive": false,
             "replace": {
                 "kind": "respell",
-                "text": "Akon"
+                "text": "ak # rhon"
             },
             "sources": [
                 {
-                    "source": "tmyk",
-                    "page": 12
+                    "source": "community",
+                    "submission": "sub_31a9c1b362286366"
                 }
             ]
         },

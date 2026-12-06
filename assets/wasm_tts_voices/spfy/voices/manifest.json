@@ -3,102 +3,73 @@
   "default": "tom",
   "voices": [
     {
-      "id": "aicraig",
-      "display": "FAKE/AI Craig",
+      "id": "crysmara",
+      "display": "CrysMara",
       "lang": "en-US",
-      "prefix": "aicraig",
+      "prefix": "crysmara",
       "large": false,
-      "dir": "en-US/aicraig",
-      "totalBytes": 93819884,
+      "dir": "en-US/crysmara",
+      "totalBytes": 103176764,
       "files": [
         {
-          "name": "aicraig.vin",
-          "bytes": 34264978,
+          "name": "crysmara.vin",
+          "bytes": 36357444,
+          "sha": "d1b61e9431d4db3a",
           "parts": [
-            "aicraig.vin"
+            "crysmara.vin"
           ]
         },
         {
-          "name": "aicraig8.vdb",
-          "bytes": 59508248,
+          "name": "crysmara8.vdb",
+          "bytes": 66766172,
+          "sha": "46d9b990309dfdcc",
           "parts": [
-            "aicraig8.vdb"
+            "crysmara8.vdb"
           ]
         },
         {
-          "name": "aicraig.vcf",
-          "bytes": 46658,
+          "name": "crysmara.vcf",
+          "bytes": 53148,
+          "sha": "8c238a5fc16619c9",
           "parts": [
-            "aicraig.vcf"
+            "crysmara.vcf"
           ]
         }
-      ]
-    },
-    {
-      "id": "crsmara",
-      "display": "CRS Mara",
-      "lang": "en-US",
-      "prefix": "crsmara",
-      "large": false,
-      "dir": "en-US/crsmara",
-      "totalBytes": 134229892,
-      "files": [
-        {
-          "name": "crsmara.vin",
-          "bytes": 39425082,
-          "parts": [
-            "crsmara.vin"
-          ]
-        },
-        {
-          "name": "crsmara8.vdb",
-          "bytes": 94751658,
-          "parts": [
-            "crsmara8.vdb.part000",
-            "crsmara8.vdb.part001"
-          ]
-        },
-        {
-          "name": "crsmara.vcf",
-          "bytes": 53152,
-          "parts": [
-            "crsmara.vcf"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "crstom",
-      "display": "CRS Tom",
-      "lang": "en-US",
-      "prefix": "crstom",
-      "large": true,
-      "dir": "en-US/crstom",
-      "totalBytes": 160236990,
-      "files": [
-        {
-          "name": "crstom.vin",
-          "bytes": 59211452,
-          "parts": [
-            "crstom.vin"
-          ]
-        },
-        {
-          "name": "crstom8.vdb",
-          "bytes": 100978880,
-          "parts": [
-            "crstom8.vdb.part000",
-            "crstom8.vdb.part001"
-          ]
-        },
-        {
-          "name": "crstom.vcf",
-          "bytes": 46658,
-          "parts": [
-            "crstom.vcf"
-          ]
-        }
-      ]
+      ],
+      "s2m": {
+        "totalBytes": 344892609,
+        "files": [
+          {
+            "name": "crysmara.s215",
+            "bytes": 344888552,
+            "parts": [
+              "https://wagspuzzle.space/assets/spfy_voices/crysmara/crysmara.s215"
+            ],
+            "sha": "ef02240f585cabde"
+          },
+          {
+            "name": "crysmara.s2r",
+            "bytes": 4057,
+            "sha": "23fe701bb5eefe47",
+            "parts": [
+              "crysmara.s2r"
+            ]
+          }
+        ]
+      },
+      "bank16": {
+        "totalBytes": 111261506,
+        "files": [
+          {
+            "name": "crysmara16.vdb",
+            "bytes": 111261506,
+            "parts": [
+              "https://wagspuzzle.space/assets/spfy_voices/crysmara/crysmara16.vdb"
+            ],
+            "sha": "7383ec9496255fac"
+          }
+        ]
+      }
     },
     {
       "id": "jill",
@@ -112,6 +83,7 @@
         {
           "name": "jill.vin",
           "bytes": 37343530,
+          "sha": "b06ca5dd11637ac3",
           "parts": [
             "jill.vin"
           ]
@@ -119,6 +91,7 @@
         {
           "name": "jill8.vdb",
           "bytes": 71249014,
+          "sha": "53d620e8c4f74f94",
           "parts": [
             "jill8.vdb"
           ]
@@ -126,11 +99,73 @@
         {
           "name": "jill.vcf",
           "bytes": 52976,
+          "sha": "ef159c6495fd780b",
           "parts": [
             "jill.vcf"
           ]
         }
-      ]
+      ],
+      "bank16": {
+        "totalBytes": 185701894,
+        "files": [
+          {
+            "name": "jill16.vdb",
+            "bytes": 185701894,
+            "parts": [
+              "https://wagspuzzle.space/assets/spfy_voices/jill/jill16.vdb"
+            ],
+            "sha": "ba5549196b5995a3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mikecraig",
+      "display": "MikeCraig",
+      "lang": "en-US",
+      "prefix": "mikecraig",
+      "large": false,
+      "dir": "en-US/mikecraig",
+      "totalBytes": 109987598,
+      "files": [
+        {
+          "name": "mikecraig.vin",
+          "bytes": 39913820,
+          "sha": "4bea52d98893aa47",
+          "parts": [
+            "mikecraig.vin"
+          ]
+        },
+        {
+          "name": "mikecraig8.vdb",
+          "bytes": 70020632,
+          "sha": "250c1dc970111a51",
+          "parts": [
+            "mikecraig8.vdb"
+          ]
+        },
+        {
+          "name": "mikecraig.vcf",
+          "bytes": 53146,
+          "sha": "50f88f0da6ecbffc",
+          "parts": [
+            "mikecraig.vcf"
+          ]
+        }
+      ],
+      "bank16": {
+        "totalBytes": 182957174,
+        "files": [
+          {
+            "name": "mikecraig16.vdb",
+            "bytes": 182957174,
+            "parts": [
+              "https://wagspuzzle.space/assets/spfy_voices/mikecraig/mikecraig16.vdb"
+            ],
+            "sha": "45627c67625b0111"
+          }
+        ]
+      }
     },
     {
       "id": "tom",
@@ -144,6 +179,7 @@
         {
           "name": "tom.vin",
           "bytes": 34264978,
+          "sha": "5487ad30bcd9a96c",
           "parts": [
             "tom.vin"
           ]
@@ -151,6 +187,7 @@
         {
           "name": "tom8.vdb",
           "bytes": 59508248,
+          "sha": "e35bf4f8dbe5f608",
           "parts": [
             "tom8.vdb"
           ]
@@ -158,6 +195,7 @@
         {
           "name": "tom.vcf",
           "bytes": 46650,
+          "sha": "f6948a9ff2654af2",
           "parts": [
             "tom.vcf"
           ]
@@ -165,6 +203,7 @@
         {
           "name": "tom8.pmdata",
           "bytes": 1540794,
+          "sha": "5aff283e47277da3",
           "parts": [
             "tom8.pmdata"
           ]
@@ -172,11 +211,112 @@
         {
           "name": "tom8.pmindex",
           "bytes": 1356644,
+          "sha": "a91c159e114ef5fc",
           "parts": [
             "tom8.pmindex"
           ]
         }
-      ]
+      ],
+      "bank16": {
+        "totalBytes": 171164128,
+        "files": [
+          {
+            "name": "tom16.vdb",
+            "bytes": 171164128,
+            "parts": [
+              "https://wagspuzzle.space/assets/spfy_voices/tom/tom16.vdb"
+            ],
+            "sha": "0fe18e3572d5a371"
+          }
+        ]
+      }
+    },
+    {
+      "id": "tomnoaa",
+      "display": "Tom - NOAA",
+      "lang": "en-US",
+      "prefix": "tomnoaa",
+      "large": false,
+      "dir": "en-US/tomnoaa",
+      "totalBytes": 96721980,
+      "files": [
+        {
+          "name": "tomnoaa.vin",
+          "bytes": 34248138,
+          "sha": "3af82080a15950e2",
+          "parts": [
+            "tomnoaa.vin"
+          ]
+        },
+        {
+          "name": "tomnoaa8.vdb",
+          "bytes": 59527802,
+          "sha": "fbe861d9f6b4268e",
+          "parts": [
+            "tomnoaa8.vdb"
+          ]
+        },
+        {
+          "name": "tomnoaa.vcf",
+          "bytes": 46664,
+          "sha": "86246971595fc16f",
+          "parts": [
+            "tomnoaa.vcf"
+          ]
+        },
+        {
+          "name": "tomnoaa8.pmdata",
+          "bytes": 1541644,
+          "sha": "e2b7311dc3d6e2b2",
+          "parts": [
+            "tomnoaa8.pmdata"
+          ]
+        },
+        {
+          "name": "tomnoaa8.pmindex",
+          "bytes": 1357732,
+          "sha": "9bfdb13314385e6c",
+          "parts": [
+            "tomnoaa8.pmindex"
+          ]
+        }
+      ],
+      "s2m": {
+        "totalBytes": 189069235,
+        "files": [
+          {
+            "name": "tomnoaa.s215",
+            "bytes": 189064992,
+            "sha": "663915527905683d",
+            "parts": [
+              "tomnoaa.s215.part000",
+              "tomnoaa.s215.part001",
+              "tomnoaa.s215.part002"
+            ]
+          },
+          {
+            "name": "tomnoaa.s2r",
+            "bytes": 4243,
+            "sha": "c654c33afeaf3d55",
+            "parts": [
+              "tomnoaa.s2r"
+            ]
+          }
+        ]
+      },
+      "bank16": {
+        "totalBytes": 171221588,
+        "files": [
+          {
+            "name": "tomnoaa16.vdb",
+            "bytes": 171221588,
+            "parts": [
+              "https://wagspuzzle.space/assets/spfy_voices/tomnoaa/tomnoaa16.vdb"
+            ],
+            "sha": "46f8b39a5704514d"
+          }
+        ]
+      }
     },
     {
       "id": "javier",
@@ -190,6 +330,7 @@
         {
           "name": "javier.vin",
           "bytes": 32884096,
+          "sha": "20624fe4a790cfde",
           "parts": [
             "javier.vin"
           ]
@@ -197,6 +338,7 @@
         {
           "name": "javier8.vdb",
           "bytes": 79248554,
+          "sha": "56ba80460724d7c2",
           "parts": [
             "javier8.vdb"
           ]
@@ -204,11 +346,25 @@
         {
           "name": "javier.vcf",
           "bytes": 45014,
+          "sha": "eee346c2a1f2cc89",
           "parts": [
             "javier.vcf"
           ]
         }
-      ]
+      ],
+      "bank16": {
+        "totalBytes": 208972692,
+        "files": [
+          {
+            "name": "javier16.vdb",
+            "bytes": 208972692,
+            "parts": [
+              "https://wagspuzzle.space/assets/spfy_voices/javier/javier16.vdb"
+            ],
+            "sha": "661855b1be23dbcc"
+          }
+        ]
+      }
     },
     {
       "id": "paulina",
@@ -222,6 +378,7 @@
         {
           "name": "paulina.vin",
           "bytes": 45378864,
+          "sha": "88500582f233b29a",
           "parts": [
             "paulina.vin"
           ]
@@ -229,6 +386,7 @@
         {
           "name": "paulina8.vdb",
           "bytes": 264278522,
+          "sha": "297d1ff03ddb64e1",
           "parts": [
             "paulina8.vdb.part000",
             "paulina8.vdb.part001",
@@ -238,6 +396,7 @@
         {
           "name": "paulina.vcf",
           "bytes": 45126,
+          "sha": "f23750ad77308d2f",
           "parts": [
             "paulina.vcf"
           ]
@@ -256,6 +415,7 @@
         {
           "name": "felix.vin",
           "bytes": 49955046,
+          "sha": "04a3df9776fd46a1",
           "parts": [
             "felix.vin"
           ]
@@ -263,6 +423,7 @@
         {
           "name": "felix8.vdb",
           "bytes": 87578332,
+          "sha": "e3b33b0bb89e607a",
           "parts": [
             "felix8.vdb"
           ]
@@ -270,6 +431,7 @@
         {
           "name": "felix.vcf",
           "bytes": 47284,
+          "sha": "137a111f7142c9cd",
           "parts": [
             "felix.vcf"
           ]

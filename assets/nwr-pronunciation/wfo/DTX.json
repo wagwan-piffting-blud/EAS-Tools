@@ -5,8 +5,8 @@
         "type": "wfo",
         "id": "DTX"
     },
-    "rev": 4,
-    "updatedAt": "2026-11-01",
+    "rev": 5,
+    "updatedAt": "2026-12-06",
     "voices": [
         "paul"
     ],
@@ -95,6 +95,21 @@
                 {
                     "source": "community",
                     "submission": "sub_65caa9b94a7101ee"
+                }
+            ]
+        },
+        {
+            "id": "washtenaw",
+            "match": "Washtenaw",
+            "caseSensitive": false,
+            "replace": {
+                "kind": "respell",
+                "text": "Wash-tenaw"
+            },
+            "sources": [
+                {
+                    "source": "community",
+                    "submission": "sub_49d2b2176dea8936"
                 }
             ]
         }

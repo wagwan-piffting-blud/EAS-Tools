@@ -5,8 +5,8 @@
         "type": "wfo",
         "id": "ARX"
     },
-    "rev": 3,
-    "updatedAt": "2026-11-01",
+    "rev": 4,
+    "updatedAt": "2026-11-08",
     "voices": [
         "paul"
     ],
@@ -43,6 +43,21 @@
         "periodPauseMs": null
     },
     "entries": [
+        {
+            "id": "mason-city",
+            "match": "Mason City",
+            "caseSensitive": false,
+            "replace": {
+                "kind": "respell",
+                "text": "Messin City"
+            },
+            "sources": [
+                {
+                    "source": "community",
+                    "submission": "sub_665df61c21120786"
+                }
+            ]
+        },
         {
             "id": "tornadic",
             "match": "Tornadic",

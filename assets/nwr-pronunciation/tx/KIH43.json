@@ -6,8 +6,8 @@
         "id": "KIH43",
         "wfo": "LMK"
     },
-    "rev": 1,
-    "updatedAt": "2026-11-01",
+    "rev": 2,
+    "updatedAt": "2026-11-27",
     "voices": [
         "paul"
     ],
@@ -23,12 +23,17 @@
     ],
     "prosody": {
         "speed": {
-            "value": 107,
-            "verified": false,
-            "notes": "Office speed sheet (green, 2026-11-01)."
+            "value": 110,
+            "notes": "Community submission sub_6fbcad0d2433c00a"
         },
-        "commaPauseMs": null,
-        "periodPauseMs": null
+        "commaPauseMs": {
+            "value": 200,
+            "notes": "Community submission sub_6fbcad0d2433c00a"
+        },
+        "periodPauseMs": {
+            "value": 905,
+            "notes": "Community submission sub_6fbcad0d2433c00a"
+        }
     },
     "entries": []
 }

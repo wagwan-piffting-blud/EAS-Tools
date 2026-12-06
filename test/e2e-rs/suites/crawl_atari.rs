@@ -176,7 +176,9 @@ const [originator, eventCode, text] = [arguments[0], arguments[1], arguments[2]]
                     frames: bg.pages.map((page) => page.src),
                     rotationDelayMs: bg.rotationDelayMs,
                     pickersVisible: getComputedStyle(settings).display !== 'none',
-                    labels: Array.from(settings.querySelectorAll('label')).map((label) => label.textContent.trim()),
+                    labels: Array.from(settings.querySelectorAll('label'))
+                        .filter((label) => label.offsetParent !== null)
+                        .map((label) => label.textContent.trim()),
                 });
                 return;
             }

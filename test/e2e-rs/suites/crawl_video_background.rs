@@ -231,6 +231,33 @@ const done = arguments[arguments.length - 1];
 })();
 "#;
 
+/// Steps the paused crawl through arguments[0] frames and returns the outermost white text
+/// pixels seen: [left, right, top, bottom].
+const TEXT_EXTENT_JS: &str = r#"
+const gen = window.crawlGenerator;
+const ctx = gen.canvas.getContext('2d');
+gen.msPerFrame = 1000 / 30;
+gen.start();
+gen.pause();
+let left = Infinity, right = -1, top = Infinity, bottom = -1;
+for (let f = 0; f < arguments[0]; f++) {
+    gen.getNextFrame();
+    const { data, width, height } = ctx.getImageData(0, 0, gen.canvas.width, gen.canvas.height);
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            const i = (y * width + x) * 4;
+            if (data[i] > 200 && data[i + 1] > 200 && data[i + 2] > 200) {
+                if (x < left) left = x;
+                if (x > right) right = x;
+                if (y < top) top = y;
+                if (y > bottom) bottom = y;
+            }
+        }
+    }
+}
+return [left === Infinity ? -1 : left, right, top === Infinity ? -1 : top, bottom];
+"#;
+
 async fn text_rows(tab: &Tab) -> Result<(i64, i64)> {
     let result: Value = tab.js_async(TEXT_ROWS_JS, json!([])).await?;
     ensure!(result["ok"] == true, "{result}");
@@ -434,7 +461,8 @@ pub fn cases() -> Vec<Case> {
         }),
         case("the_crawl_runs_in_a_bar_over_the_video", |tab| async move {
             setup_with_bar(&tab, 320, 180, "100").await?;
-            set_field(&tab, "#crawlBgColor", "#0000ff").await?;
+            set_field(&tab, "#crawlBgColor", "#00ff00").await?;
+            set_field(&tab, "#crawlBarColor", "#0000ff").await?;
             set_field(&tab, "#crawlVideoBarHeight", "40").await?;
             wait_pixel(&tab, 4, 4, BLUE).await?;
             wait_pixel(&tab, 4, 120, RED).await?;
@@ -465,7 +493,7 @@ pub fn cases() -> Vec<Case> {
         }),
         case("video_export_keeps_the_crawl_bar", |tab| async move {
             setup_with_bar(&tab, 320, 180, "100").await?;
-            set_field(&tab, "#crawlBgColor", "#0000ff").await?;
+            set_field(&tab, "#crawlBarColor", "#0000ff").await?;
             set_field(&tab, "#crawlVideoBarHeight", "40").await?;
             set_field(&tab, "#crawlVideoBarPosition", "bottom").await?;
             let result: Value = tab
@@ -500,6 +528,72 @@ pub fn cases() -> Vec<Case> {
             );
             Ok(())
         }),
+        case(
+            "a_title_safe_bar_sits_inside_the_frame_and_clips_the_text",
+            |tab| async move {
+                setup_with_bar(&tab, 320, 180, "100").await?;
+                set_field(&tab, "#crawlFontSize", "16").await?;
+                set_field(&tab, "#crawlBarColor", "#0000ff").await?;
+                set_field(&tab, "#crawlVideoBarHeight", "30").await?;
+                set_field(&tab, "#crawlVideoBarPosition", "safe_top").await?;
+                wait_pixel(&tab, 34, 20, BLUE).await?;
+                wait_pixel(&tab, 4, 30, RED).await?;
+                wait_pixel(&tab, 300, 30, RED).await?;
+                wait_pixel(&tab, 160, 10, RED).await?;
+                wait_pixel(&tab, 160, 52, RED).await?;
+                let extent: Vec<i64> = tab.js(TEXT_EXTENT_JS, json!([300])).await?;
+                let (left, right, top, bottom) = (extent[0], extent[1], extent[2], extent[3]);
+                ensure!(
+                    (32..=40).contains(&left) && (280..288).contains(&right),
+                    "the text should run right up to the bar's ends at 32 and 288 and stop there: columns {left}..{right}"
+                );
+                ensure!(
+                    top >= 18 && bottom < 48,
+                    "the text left the bar: rows {top}..{bottom}"
+                );
+
+                let result: Value = tab
+                    .js_async(
+                        &EXPORT_VIDEO_JS
+                            .replace("getImageData(4, 4, 1, 1)", "getImageData(34, 20, 1, 1)"),
+                        json!([[0.3, 1.3], false]),
+                    )
+                    .await?;
+                ensure!(result["ok"] == true, "{result}");
+                for value in result["pixels"].as_array().context("pixels")? {
+                    let seen = rgb_of(value).context("missing frame")?;
+                    ensure!(
+                        img::near(seen, BLUE, 60),
+                        "the exported bar is {seen:?}: {result}"
+                    );
+                }
+                let beside: Value = tab
+                    .js_async(
+                        &EXPORT_VIDEO_JS
+                            .replace("getImageData(4, 4, 1, 1)", "getImageData(4, 30, 1, 1)"),
+                        json!([[0.3, 1.3], false]),
+                    )
+                    .await?;
+                let colors: Vec<Option<Rgb>> = beside["pixels"]
+                    .as_array()
+                    .context("pixels")?
+                    .iter()
+                    .map(rgb_of)
+                    .collect();
+                ensure!(
+                    colors.len() == 2
+                        && img::near(colors[0].context("frame 0")?, RED, 60)
+                        && img::near(colors[1].context("frame 1")?, GREEN, 60),
+                    "the video should show beside the exported bar: {colors:?}"
+                );
+
+                set_field(&tab, "#crawlVideoBarPosition", "safe_bottom").await?;
+                wait_pixel(&tab, 34, 135, BLUE).await?;
+                wait_pixel(&tab, 160, 170, RED).await?;
+                wait_pixel(&tab, 160, 128, RED).await?;
+                Ok(())
+            },
+        ),
         case(
             "a_large_crawl_is_scaled_to_fit_the_page_on_desktop",
             |tab| async move {

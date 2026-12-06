@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
     applyPronunciations,
@@ -8,6 +9,7 @@ import {
     formatSourceId,
     isEligibleVoice,
     lexiconFromSet,
+    lexiconFromSets,
     matchTokens,
     mergeLayers,
     normalizeMarkupTags,
@@ -427,7 +429,7 @@ describe('planRemoteSpeech', () => {
     it('applies TTS-ready (BMH) formatting before the dictionary', () => {
         const text = '* WHAT...TORNADO IN ILLINOIS.\n* WHERE...COOK COUNTY.';
         const plan = planRemoteSpeech({ text, voice: 'paul', backend: 'VT', prosody: { rate: 0 }, context: context(), features, ttsReady: true });
-        expect(plan.text).toBe('What...tornado In Illynois. Where...cook County.');
+        expect(plan.text).toBe('What, Tornado In Illynois. Where, Cook County.');
         expect(plan.summary.ttsReady).toBe(true);
         expect(plan.summary.pronunciations).toBe(true);
         expect(planRemoteSpeech({ text, voice: 'paul', backend: 'VT', context: context(), features }).summary.ttsReady).toBe(false);
@@ -458,5 +460,58 @@ describe('lexiconFromSet', () => {
         ]);
         expect(lexiconFromSet(set)).toEqual({ 'wind down': 'W AY2 N D' });
         expect(lexiconFromSet(null)).toEqual({});
+    });
+});
+
+describe('lexiconFromSets', () => {
+    const phoneme = (match, ph, extra = {}) => ({ match, replace: { kind: 'phoneme', ph }, ...extra });
+
+    it('takes the pronunciation the most dictionaries agree on', () => {
+        const sets = [
+            { entries: [phoneme('Louisville', 'L UW2 AH0 V OW0 L')] },
+            { entries: [phoneme('Louisville', 'L UW1 AH V IH L')] },
+            { entries: [phoneme('louisville', 'L UW1  AH V IH L')] },
+        ];
+        expect(lexiconFromSets(sets)).toEqual({ louisville: 'L UW1 AH V IH L' });
+    });
+
+    it('breaks a tie by the one with more stress marks, then by dictionary order', () => {
+        expect(lexiconFromSets([
+            { entries: [phoneme('Raleigh', 'R AW L IY')] },
+            { entries: [phoneme('Raleigh', 'R AA1 L IY')] },
+        ])).toEqual({ raleigh: 'R AA1 L IY' });
+        expect(lexiconFromSets([
+            { entries: [phoneme('Hayti', 'HH EY1 T AY0')] },
+            { entries: [phoneme('Hayti', 'HH EY1 T AY1')] },
+        ])).toEqual({ hayti: 'HH EY1 T AY0' });
+    });
+
+    it('counts a dictionary once, and skips respellings and case-sensitive entries', () => {
+        const sets = [
+            { entries: [phoneme('Saline', 'S AH0 L IY1 N'), phoneme('Saline', 'S AH0 L IY1 N')] },
+            { entries: [phoneme('Saline', 'S AH L IY N')] },
+            { entries: [phoneme('Mobile', 'M OW1 B IY0 AH0 L', { caseSensitive: true }), { match: 'Pierre', replace: { kind: 'respell', text: 'peer' } }] },
+        ];
+        expect(lexiconFromSets(sets)).toEqual({ saline: 'S AH0 L IY1 N' });
+        expect(lexiconFromSets(null)).toEqual({});
+        expect(lexiconFromSets([null, { entries: null }])).toEqual({});
+    });
+
+    it('finds the place names the bundled office and transmitter dictionaries know', () => {
+        const dir = new URL('../assets/nwr-pronunciation/', import.meta.url);
+        const index = JSON.parse(fs.readFileSync(new URL('index.json', dir), 'utf8'));
+        const sets = Object.keys(index.sets).filter((id) => id !== 'national')
+            .map((id) => JSON.parse(fs.readFileSync(new URL(id + '.json', dir), 'utf8')));
+        const lexicon = lexiconFromSets(sets);
+        const listed = (word) => sets.flatMap((set) => set.entries
+            .filter((e) => e.replace?.kind === 'phoneme' && !e.caseSensitive && e.match.toLowerCase() === word)
+            .map((e) => e.replace.ph.trim().replace(/\s+/g, ' ')));
+        for (const word of ['pottawattamie', 'tekamah', 'saunders', 'saline', 'beatrice', 'pickrell', 'louisville']) {
+            const options = [...new Set(listed(word))];
+            expect(options.length, word).toBeGreaterThan(0);
+            if (options.length === 1) expect(lexicon[word]).toBe(options[0]);
+            else expect(options).toContain(lexicon[word]);
+        }
+        expect(lexicon.estill).toBeUndefined();
     });
 });

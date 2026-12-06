@@ -299,15 +299,39 @@ impl Tab {
         self.wait_until(&expr, timeout).await
     }
 
-    /// Center of the element in viewport coordinates after scrolling it into view.
+    /// Center of the element in viewport coordinates after scrolling it into view and letting the
+    /// layout settle: a CodeMirror editor above the Encoder's pitch controls re-measures itself a
+    /// frame after it scrolls into view and shrinks 19 px, so a point measured straight away missed
+    /// the Reset button.
     pub async fn center_of(&self, selector: &str) -> Result<(f64, f64)> {
         let point: Option<(f64, f64)> = self
-            .js(
-                "const el = document.querySelector(arguments[0]);
-                 if (!el) return null;
+            .js_async(
+                "const done = arguments[arguments.length - 1];
+                 const el = document.querySelector(arguments[0]);
+                 if (!el) { done(null); return; }
                  el.scrollIntoView({ block: 'center', inline: 'center' });
-                 const r = el.getBoundingClientRect();
-                 return [r.left + r.width / 2, r.top + r.height / 2];",
+                 const centre = () => {
+                     const r = el.getBoundingClientRect();
+                     return [r.left + r.width / 2, r.top + r.height / 2];
+                 };
+                 const frame = (fn) => {
+                     let fired = false;
+                     const go = () => { if (!fired) { fired = true; fn(); } };
+                     requestAnimationFrame(go);
+                     setTimeout(go, 50);
+                 };
+                 let last = centre();
+                 let stable = 0;
+                 let frames = 0;
+                 const settle = () => frame(() => {
+                     const now = centre();
+                     frames++;
+                     stable = now[0] === last[0] && now[1] === last[1] ? stable + 1 : 0;
+                     last = now;
+                     if (stable >= 3 || frames >= 12) done(now);
+                     else settle();
+                 });
+                 settle();",
                 serde_json::json!([selector]),
             )
             .await?;

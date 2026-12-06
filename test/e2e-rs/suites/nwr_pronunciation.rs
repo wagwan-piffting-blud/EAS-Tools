@@ -798,16 +798,13 @@ pub fn cases() -> Vec<Case> {
                 .eval("document.getElementById('nwrPronPreviewOut').textContent")
                 .await?;
             ensure!(
-                preview == "What...severe Storms. Where...cook County.",
+                preview == "What, Severe Storms. Where, Cook County.",
                 "{preview}"
             );
             generate(&tab, "Paul TTS-ready").await?;
             let post = last_post(&tab).await?;
             let text = post["text"].as_str().unwrap_or_default();
-            ensure!(
-                text == "What...severe Storms. Where...cook County.",
-                "{text}"
-            );
+            ensure!(text == "What, Severe Storms. Where, Cook County.", "{text}");
             set_checkbox(&tab, "nwrPronTtsReady", false).await?;
             tab.exec("window.__ttsPosts.length = 0;", json!([])).await?;
             generate(&tab, "Paul as written").await?;

@@ -5,8 +5,8 @@
         "type": "wfo",
         "id": "SGF"
     },
-    "rev": 1,
-    "updatedAt": "2026-11-01",
+    "rev": 2,
+    "updatedAt": "2026-11-08",
     "voices": [
         "paul"
     ],
@@ -23,6 +23,10 @@
                 "ThunderBuddy01",
                 "SPCSafetyHarbor"
             ]
+        },
+        {
+            "id": "community",
+            "title": "EAS Tools community submissions"
         }
     ],
     "prosody": {
@@ -33,5 +37,21 @@
         "commaPauseMs": null,
         "periodPauseMs": null
     },
-    "entries": []
+    "entries": [
+        {
+            "id": "monett",
+            "match": "Monett",
+            "caseSensitive": false,
+            "replace": {
+                "kind": "phoneme",
+                "ph": "M OW0 N EH1 T"
+            },
+            "sources": [
+                {
+                    "source": "community",
+                    "submission": "sub_ebe72aa25f766e6b"
+                }
+            ]
+        }
+    ]
 }

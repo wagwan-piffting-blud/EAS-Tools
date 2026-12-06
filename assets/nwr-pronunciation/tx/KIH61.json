@@ -6,8 +6,8 @@
         "id": "KIH61",
         "wfo": "OAX"
     },
-    "rev": 1,
-    "updatedAt": "2026-11-02",
+    "rev": 4,
+    "updatedAt": "2026-12-06",
     "voices": [
         "paul"
     ],
@@ -59,12 +59,12 @@
             "caseSensitive": false,
             "replace": {
                 "kind": "phoneme",
-                "ph": "P AA1 T AX W AA T UW M IY"
+                "ph": "P AA0 T AX0 W AA1 T AX0 M IY2"
             },
             "sources": [
                 {
                     "source": "community",
-                    "submission": "sub_1db98e4549effda6"
+                    "submission": "sub_3886423afaf406ab"
                 }
             ]
         },
@@ -110,6 +110,21 @@
                 {
                     "source": "community",
                     "submission": "sub_1db98e4549effda6"
+                }
+            ]
+        },
+        {
+            "id": "valley",
+            "match": "valley",
+            "caseSensitive": false,
+            "replace": {
+                "kind": "phoneme",
+                "ph": "V AE1 L IY"
+            },
+            "sources": [
+                {
+                    "source": "community",
+                    "submission": "sub_768a4928e66c6442"
                 }
             ]
         }

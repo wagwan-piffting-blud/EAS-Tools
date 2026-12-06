@@ -4,6 +4,7 @@ import { isAnimatedImageFile } from './file-types.js';
 import { createSendMenu, receive } from './handoff.js';
 import { stripArticle as stripEventArticle, unrecognizedEventName } from './custom-events.js';
 import { screenSeverity } from './event-severity.js';
+import { spanishEventName, stripDiacritics } from './same-spanish.js';
 import { E2T, allEndecModes, parseHeaderDetailed, resourcesReady, stateNameForLocation } from '../E2T/EAS2Text-NG.js';
 import { EASYCAP_FONTS, EASYCAP_SOURCES, isEasycapSource, normalizeEasycapSettings, easycapDimensions, easycapCharsPerSecond, easycapCrawlActive, easycapGeometry, easycapAreaText, easycapUntilText, easycapZoneName, easycapEventName, easycapMessage, easycapPlainText, wrapEasycapText, easycapHeaderLines, easycapPageLayout, paginateEasycapLines, easycapPageCounter, easycapPageDelayMs, easycapCrawlRow, easycapCrawlHeaderTop, easycapCrawlSpeed } from './easycap-screen.js';
 import { Output, Mp4OutputFormat, WebMOutputFormat, BufferTarget, CanvasSource, getFirstEncodableVideoCodec, Input, BlobSource, CanvasSink, ALL_FORMATS } from './mediabunny/mediabunny.min.js';
@@ -133,6 +134,7 @@ async function initCrawlEditor() {
         'easyplus': { topLeft: { x: 0, y: 175 } },
         'easyplus_gray': { topLeft: { x: 0, y: 720 } },
         'easyplus_gray_2plus': { topLeft: { x: 0, y: 820 } },
+        'easyplus_green': { topLeft: { x: 0, y: 453 } },
         'dasdec': { topLeft: { x: 9999, y: 9999 } },
         'dasdec_black': { topLeft: { x: 9999, y: 9999 } },
         'dasdec_blue': { topLeft: { x: 9999, y: 9999 } },
@@ -251,6 +253,33 @@ async function initCrawlEditor() {
     const PSC_902_BAND = Object.freeze({ y: 328, height: 61 });
     const PSC_902_CRAWL_FONT_SIZE = 80;
     const PSC_902_CRAWL_SHADOW = 3;
+    const EASYPLUS_GREEN_SOURCE = 'easyplus_green';
+    const EASYPLUS_GREEN_PREMADE = `easyplus:${EASYPLUS_GREEN_SOURCE}`;
+    const EASYPLUS_GREEN_LABEL = 'EASyPLUS Green (4:3, English/Spanish)';
+    const EASYPLUS_GREEN_FONT_FAMILY = 'STV5730A';
+    const EASYPLUS_GREEN_DIMENSIONS = Object.freeze({ width: 640, height: 480 });
+    const EASYPLUS_GREEN_DOT = Object.freeze({ width: 1.737, titleWidth: 1.80, height: 1.95, columns: 12, rows: 18 });
+    const EASYPLUS_GREEN_COLORS = Object.freeze({
+        screen: '#005600',
+        text: '#F3F4F2',
+        border: '#000000',
+        prerollScreen: '#00078D',
+        prerollTitle: '#CB9F32',
+        prerollBand: '#000000'
+    });
+    const EASYPLUS_GREEN_LAYOUT = Object.freeze({ centerX: 323.5, titleTop: 31, eventTop: 124, lineStep: 41.5, blockGap: 93, columns: 22, crawlFontSize: 16, crawlTextWidth: 85 });
+    const EASYPLUS_GREEN_PREROLL = Object.freeze({
+        titleTop: 144,
+        titleCenterX: 344,
+        bandTop: 324,
+        messageTop: 350,
+        messageCenterX: 331.5,
+        columns: 28,
+        seconds: 9,
+        maxSeconds: 60,
+        title: 'Community Announcement',
+        message: 'Please standby for the audio portion of this message'
+    });
     const ATARI_FLASH_INTERVAL_MS = 500;
     const ATARI_GENERIC_AREA = 'YOUR AREA';
     const ATARI_INDEFINITE = 'FURTHER NOTICE';
@@ -656,15 +685,20 @@ async function initCrawlEditor() {
         ctx.drawImage(media, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
     }
 
-    function drawCrawlBar(ctx, bar, width, scaleY) {
-        if (!ctx || !bar || !(bar.opacity > 0) || !(bar.height > 0)) {
+    const CRAWL_BAR_POSITIONS = Object.freeze(['top', 'bottom', 'custom', 'safe_top', 'safe_bottom']);
+    const CRAWL_BAR_SAFE_FRACTION = 0.1;
+
+    function drawCrawlBar(ctx, bar, scaleX, scaleY) {
+        if (!ctx || !bar || !(bar.opacity > 0) || !(bar.height > 0) || !(bar.width > 0)) {
             return;
         }
-        const scale = Number.isFinite(scaleY) && scaleY > 0 ? scaleY : 1;
+        const sx = Number.isFinite(scaleX) && scaleX > 0 ? scaleX : 1;
+        const sy = Number.isFinite(scaleY) && scaleY > 0 ? scaleY : 1;
+        const left = Math.round(bar.x * sx);
         ctx.save();
         ctx.globalAlpha = bar.opacity;
         ctx.fillStyle = bar.color;
-        ctx.fillRect(0, Math.round(bar.y * scale), width, Math.round(bar.height * scale));
+        ctx.fillRect(left, Math.round(bar.y * sy), Math.round((bar.x + bar.width) * sx) - left, Math.round(bar.height * sy));
         ctx.restore();
     }
 
@@ -1534,9 +1568,14 @@ async function initCrawlEditor() {
         const videoFrames = videoClip
             ? createVideoFrameProvider(generator.bgVideo, fps, totalFrames, generator.bgVideoRange)
             : null;
-        const overlayBar = generator.bgVideo && typeof generator._overlayBarRect === 'function'
+        const overlayBar = generator.overlayBar && (generator.bgVideo || generator.bgImage) && typeof generator._overlayBarRect === 'function'
             ? generator._overlayBarRect()
             : null;
+        const introImage = !getDasdecPageForFrame && !videoFrames && generator.introImage && generator.introMs > 0
+            ? generator.introImage
+            : null;
+        const introFrames = introImage ? Math.max(1, Math.round((generator.introMs * fps) / 1000)) : 0;
+        totalFrames += introFrames;
 
         const clearFrame = (frameIndex) => {
             ctx.save();
@@ -1566,7 +1605,7 @@ async function initCrawlEditor() {
                 drawGeneratorBackground(ctx, generator, width, height);
             }
             if (overlayBar) {
-                drawCrawlBar(ctx, overlayBar, width, scaleY);
+                drawCrawlBar(ctx, overlayBar, scaleX, scaleY);
             }
             ctx.restore();
             ctx.globalCompositeOperation = 'source-over';
@@ -1607,6 +1646,15 @@ async function initCrawlEditor() {
         };
 
         const paint = (frameIndex) => {
+            if (frameIndex < introFrames) {
+                ctx.save();
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                ctx.globalAlpha = 1;
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.drawImage(introImage, 0, 0, width, height);
+                ctx.restore();
+                return;
+            }
             clearFrame(frameIndex);
             ctx.fillStyle = textColor;
             ctx.font = font;
@@ -1641,7 +1689,7 @@ async function initCrawlEditor() {
                 await videoFrames.prepare(frameIndex);
             }
             paint(frameIndex);
-            advance();
+            if (frameIndex >= introFrames) advance();
             nextIndex++;
         };
 
@@ -1650,7 +1698,7 @@ async function initCrawlEditor() {
                 await videoFrames.prepare(frameIndex);
             }
             reset();
-            for (let i = 0; i < frameIndex; i++) advance();
+            for (let i = introFrames; i < frameIndex; i++) advance();
             paint(frameIndex);
             reset();
         };
@@ -1676,6 +1724,7 @@ async function initCrawlEditor() {
             totalFrames,
             framesPerCycle,
             repetitions,
+            introFrames,
             transparentOutput,
             dasdecPageCount: dasdecPages ? dasdecPages.length : 0,
             dasdecFramesPerPage: dasdecFramesPerPage || 0,
@@ -1798,7 +1847,7 @@ async function initCrawlEditor() {
 
         try {
             paletteSource = createCrawlFrameSource(generator, canvas, { ...sourceOptions, ignoreVds: true });
-            const sampleIndices = new Set([0, Math.floor(Math.max(1, paletteSource.framesPerCycle) / 2)]);
+            const sampleIndices = new Set([0, paletteSource.introFrames + Math.floor(Math.max(1, paletteSource.framesPerCycle) / 2)]);
             for (let page = 0; page < Math.min(4, paletteSource.dasdecPageCount); page++) {
                 sampleIndices.add(Math.min(totalFrames - 1, paletteSource.dasdecPageStartFrame(page)));
             }
@@ -2309,6 +2358,9 @@ async function initCrawlEditor() {
             this.outlineWidth = 0;
             this.outlineJoin = 'round';
             this.bgImage = null;
+            this.introImage = null;
+            this.introMs = 0;
+            this._introRemaining = 0;
             this.bgVideo = null;
             this.bgVideoRange = null;
             this.explicitWidth = null;
@@ -2404,9 +2456,18 @@ async function initCrawlEditor() {
             return Math.max(0, Math.min(halfWidth, inset));
         }
 
+        _barSafeInset() {
+            const bar = this.overlayBar;
+            if (!bar || (bar.position !== 'safe_top' && bar.position !== 'safe_bottom')) {
+                return 0;
+            }
+            const width = Number.isFinite(this.canvas.width) ? this.canvas.width : 0;
+            return Math.round(width * CRAWL_BAR_SAFE_FRACTION);
+        }
+
         _getEffectiveInset(rawInset) {
             const width = Number.isFinite(this.canvas.width) ? this.canvas.width : 0;
-            const baseInset = Number.isFinite(rawInset) ? Math.max(0, rawInset) : this._resolveCrawlInset();
+            const baseInset = Math.max(Number.isFinite(rawInset) ? Math.max(0, rawInset) : this._resolveCrawlInset(), this._barSafeInset());
             if (!width || baseInset <= 0) {
                 return 0;
             }
@@ -2429,7 +2490,7 @@ async function initCrawlEditor() {
         _computeTopLeftTranslation(blockWidth, lineCount) {
             const barRect = this._overlayBarRect();
             if (barRect) {
-                return { x: 0, y: barRect.y + barRect.height / 2 - this.canvas.height / 2 };
+                return { x: 0, y: barRect.y + barRect.height / 2 + this._barInkMetrics().shift - this.canvas.height / 2 };
             }
             if (!this._topLeftActive) {
                 return { x: 0, y: 0 };
@@ -2635,6 +2696,7 @@ async function initCrawlEditor() {
                 offsetX: this.offsetX,
                 restartDelayRemaining: this._restartDelayRemaining,
                 startFromRightInitialized: this.startFromRightInitialized,
+                introRemaining: this._introRemaining,
                 vdsState: this.vdsMode ? this._cloneVdsState(this.vdsState) : null
             };
         }
@@ -2665,6 +2727,9 @@ async function initCrawlEditor() {
             if (typeof snapshot.startFromRightInitialized === 'boolean') {
                 this.startFromRightInitialized = snapshot.startFromRightInitialized;
             }
+            if (Number.isFinite(snapshot.introRemaining)) {
+                this._introRemaining = snapshot.introRemaining;
+            }
             if (snapshot.vdsState) {
                 this.vdsState = this._cloneVdsState(snapshot.vdsState);
             }
@@ -2679,6 +2744,15 @@ async function initCrawlEditor() {
             const deltaMs = Number.isFinite(options.deltaMs) && options.deltaMs > 0
                 ? options.deltaMs
                 : this.msPerFrame;
+
+            if (this.introImage && this._introRemaining > 0) {
+                this.ctx.drawImage(this.introImage, 0, 0, this.canvas.width, this.canvas.height);
+                if (advance) {
+                    this._recordFrameSnapshot();
+                    this._introRemaining = Math.max(0, this._introRemaining - deltaMs);
+                }
+                return;
+            }
 
             this._clearBackground();
             this.ctx.fillStyle = this.textColor;
@@ -2963,13 +3037,14 @@ async function initCrawlEditor() {
                 const held = video.seeking && this._bgVideoHold && this._bgVideoHold.__video === video ? this._bgVideoHold : null;
                 if (video.readyState >= haveCurrentData || held) {
                     drawMediaFitted(this.ctx, video.readyState >= haveCurrentData ? video : held, width, height, this.bgVideoFit, videoLetterboxFill(this));
-                    drawCrawlBar(this.ctx, this._overlayBarRect(), width, 1);
+                    drawCrawlBar(this.ctx, this._overlayBarRect(), 1, 1);
                     return;
                 }
             }
 
             if (this.bgImage && Number.isFinite(width) && Number.isFinite(height)) {
                 this.ctx.drawImage(this.bgImage, 0, 0, width, height);
+                drawCrawlBar(this.ctx, this._overlayBarRect(), 1, 1);
                 return;
             }
 
@@ -2984,6 +3059,18 @@ async function initCrawlEditor() {
 
         setBgImage(image) {
             this.bgImage = image;
+        }
+
+        setIntro(image, ms) {
+            const nextImage = image || null;
+            const nextMs = nextImage && Number.isFinite(ms) && ms > 0 ? ms : 0;
+            if (nextImage === this.introImage && nextMs === this.introMs) {
+                return;
+            }
+            this.introImage = nextMs ? nextImage : null;
+            this.introMs = nextMs;
+            this._introRemaining = nextMs;
+            this._resetFrameHistory();
         }
 
         setBgVideo(video, fit = 'stretch') {
@@ -3050,7 +3137,7 @@ async function initCrawlEditor() {
 
         setOverlayBar(bar) {
             this.overlayBar = bar ? {
-                position: ['top', 'bottom', 'custom'].includes(bar.position) ? bar.position : 'top',
+                position: CRAWL_BAR_POSITIONS.includes(bar.position) ? bar.position : 'top',
                 y: Number.isFinite(Number(bar.y)) ? Math.max(0, Number(bar.y)) : 0,
                 height: Number.isFinite(Number(bar.height)) ? Math.max(0, Number(bar.height)) : 0,
                 color: bar.color || '#000000',
@@ -3067,15 +3154,40 @@ async function initCrawlEditor() {
                 return null;
             }
             const lineCount = Math.max(1, (this.text || '').split('\n').length);
-            const autoHeight = Math.round(lineCount * (this.fontSize + 10) + this.fontSize * 0.6);
+            const lineHeight = Math.max(this.fontSize, this._barInkMetrics().height);
+            const autoHeight = Math.round(lineCount * (lineHeight + 10) + this.fontSize * 0.6);
             const height = Math.min(canvasHeight, bar.height > 0 ? bar.height : autoHeight);
+            const safeY = Math.round(canvasHeight * CRAWL_BAR_SAFE_FRACTION);
             let y = 0;
             if (bar.position === 'bottom') {
                 y = canvasHeight - height;
             } else if (bar.position === 'custom') {
                 y = Math.min(Math.max(0, bar.y), canvasHeight - height);
+            } else if (bar.position === 'safe_top') {
+                y = Math.min(safeY, canvasHeight - height);
+            } else if (bar.position === 'safe_bottom') {
+                y = Math.max(0, canvasHeight - safeY - height);
             }
-            return { y, height, color: bar.color, opacity: bar.opacity };
+            const canvasWidth = Number.isFinite(this.canvas.width) ? this.canvas.width : 0;
+            const x = this._getEffectiveInset();
+            return { x, y, width: Math.max(0, canvasWidth - x * 2), height, color: bar.color, opacity: bar.opacity };
+        }
+
+        _barInkMetrics() {
+            const size = Number(this.fontSize) || 0;
+            const ctx = this._inkCtx || (this._inkCtx = document.createElement('canvas').getContext('2d'));
+            if (!ctx || !(size > 0)) {
+                return { shift: 0, height: size };
+            }
+            ctx.font = `${this.fontStyle || 'normal'} ${size}px "${this.fontFamily || 'Arial'}"`;
+            ctx.textBaseline = 'middle';
+            const metrics = ctx.measureText('Hg');
+            const top = Number(metrics.actualBoundingBoxAscent);
+            const bottom = Number(metrics.actualBoundingBoxDescent);
+            if (!Number.isFinite(top) || !Number.isFinite(bottom) || !(top + bottom > 0)) {
+                return { shift: 0, height: size };
+            }
+            return { shift: (top - bottom) / 2, height: top + bottom };
         }
 
         _playBgVideo() {
@@ -3245,6 +3357,7 @@ async function initCrawlEditor() {
                 this.startFromRightInitialized = false;
                 this.lastTimestamp = null;
                 this._restartDelayRemaining = 0;
+                this._introRemaining = this.introMs;
                 this._resetFrameHistory();
                 this._playBgVideo();
                 requestAnimationFrame((timestamp) => this.animate(timestamp));
@@ -3422,7 +3535,7 @@ async function initCrawlEditor() {
         return { type, source };
     }
 
-    const ALERT_PICKER_SOURCES = new Set(['easyplus', 'easyplus_gray', 'atari_800xl', PSC_902_SOURCE, ...EASYCAP_SOURCES]);
+    const ALERT_PICKER_SOURCES = new Set(['easyplus', 'easyplus_gray', EASYPLUS_GREEN_SOURCE, 'atari_800xl', PSC_902_SOURCE, ...EASYCAP_SOURCES]);
 
     function premadeUsesAlertPickers(value) {
         const descriptor = parseBackgroundSelectionValue(value);
@@ -3438,6 +3551,11 @@ async function initCrawlEditor() {
             return;
         }
         settings.style.display = premadeUsesAlertPickers(value) ? 'block' : 'none';
+        const green = document.getElementById('easyplusGreenSettings');
+        if (green) {
+            green.style.display = value === EASYPLUS_GREEN_PREMADE ? 'block' : 'none';
+        }
+        syncSpanishEventPlaceholder();
         syncEasycapSettingsVisibility(value);
     }
 
@@ -3680,6 +3798,15 @@ async function initCrawlEditor() {
             updateCrawlControlsFromAsset({
                 width: PSC_902_RENDER_DIMENSIONS.width,
                 height: PSC_902_RENDER_DIMENSIONS.height,
+                topLeft: initialTopLeft
+            }, { premade: true });
+            return;
+        }
+
+        if (descriptor.source === EASYPLUS_GREEN_SOURCE) {
+            updateCrawlControlsFromAsset({
+                width: EASYPLUS_GREEN_DIMENSIONS.width,
+                height: EASYPLUS_GREEN_DIMENSIONS.height,
                 topLeft: initialTopLeft
             }, { premade: true });
             return;
@@ -4746,6 +4873,159 @@ async function initCrawlEditor() {
         return img;
     }
 
+    function wrapToColumns(text, columns) {
+        const lines = [];
+        String(text || '').split(/\s+/).filter(Boolean).forEach((word) => {
+            const last = lines[lines.length - 1];
+            if (last !== undefined && last.length + 1 + word.length <= columns) {
+                lines[lines.length - 1] = `${last} ${word}`;
+            } else {
+                lines.push(word);
+            }
+        });
+        return lines;
+    }
+
+    const EASYPLUS_GREEN_SETTING_IDS = Object.freeze(['easyplusSpanishEvent', 'easyplusPreroll', 'easyplusPrerollSeconds', 'easyplusPrerollTitle', 'easyplusPrerollMessage']);
+
+    function syncSpanishEventPlaceholder() {
+        const input = document.getElementById('easyplusSpanishEvent');
+        const code = document.getElementById('easyplusEventCode');
+        if (input && code) {
+            input.placeholder = spanishEventName(code.value) || 'No NWS Spanish name for this event';
+        }
+    }
+
+    function applyEasyplusGreenParams(params) {
+        const green = params && params.easyplusGreen;
+        if (!green || typeof green !== 'object') return;
+        const set = (id, value) => {
+            const el = document.getElementById(id);
+            if (el && value != null) el.value = String(value);
+        };
+        set('easyplusSpanishEvent', green.spanish);
+        const box = document.getElementById('easyplusPreroll');
+        if (box && typeof green.preroll === 'boolean') box.checked = green.preroll;
+        set('easyplusPrerollSeconds', green.prerollSeconds);
+        set('easyplusPrerollTitle', green.prerollTitle);
+        set('easyplusPrerollMessage', green.prerollMessage);
+    }
+
+    function readEasyplusGreenSettings() {
+        const node = (id) => document.getElementById(id);
+        const text = (id, fallback) => {
+            const el = node(id);
+            return el && typeof el.value === 'string' ? el.value.trim() : fallback;
+        };
+        const seconds = Number(text('easyplusPrerollSeconds', String(EASYPLUS_GREEN_PREROLL.seconds)));
+        const prerollBox = node('easyplusPreroll');
+        return {
+            spanish: text('easyplusSpanishEvent', ''),
+            preroll: prerollBox ? prerollBox.checked : true,
+            prerollSeconds: Number.isFinite(seconds) ? Math.min(EASYPLUS_GREEN_PREROLL.maxSeconds, Math.max(0, seconds)) : EASYPLUS_GREEN_PREROLL.seconds,
+            prerollTitle: text('easyplusPrerollTitle', EASYPLUS_GREEN_PREROLL.title),
+            prerollMessage: text('easyplusPrerollMessage', EASYPLUS_GREEN_PREROLL.message)
+        };
+    }
+
+    function easyplusGreenEventLines(eventCodeInput, settings) {
+        const code = String(eventCodeInput || '').trim();
+        const english = mapEasyplusEventCodeToFullName(code).trim();
+        const spanish = stripDiacritics(settings.spanish || spanishEventName(code));
+        return {
+            english: wrapToColumns(english, EASYPLUS_GREEN_LAYOUT.columns),
+            spanish: wrapToColumns(spanish, EASYPLUS_GREEN_LAYOUT.columns)
+        };
+    }
+
+    function drawEasyplusGreenLine(ctx, text, top, centerX, color, dotWidth = EASYPLUS_GREEN_DOT.width) {
+        const dot = { ...EASYPLUS_GREEN_DOT, width: dotWidth };
+        const fontSize = (dot.rows * dot.height) / 2.25;
+        const stretch = (dot.columns * dot.width) / (1.5 * fontSize);
+        const width = text.length * dot.columns * dot.width;
+        ctx.font = `normal ${fontSize}px "${EASYPLUS_GREEN_FONT_FAMILY}"`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.save();
+        ctx.translate(centerX - width / 2, top + dot.rows * dot.height);
+        ctx.scale(stretch, 1);
+        ctx.fillStyle = EASYPLUS_GREEN_COLORS.border;
+        for (let dx = -1; dx <= 1; dx++) {
+            for (let dy = -1; dy <= 1; dy++) {
+                if (dx || dy) ctx.fillText(text, (dx * dot.width) / stretch, dy * dot.height);
+            }
+        }
+        ctx.fillStyle = color;
+        ctx.fillText(text, 0, 0);
+        ctx.restore();
+    }
+
+    async function canvasToLoadedImage(canvas) {
+        const img = new Image();
+        img.width = canvas.width;
+        img.height = canvas.height;
+        img.src = canvas.toDataURL('image/png');
+        await new Promise((resolve) => {
+            if (img.complete && img.naturalWidth > 0) {
+                resolve();
+                return;
+            }
+            img.addEventListener('load', resolve, { once: true });
+            img.addEventListener('error', resolve, { once: true });
+        });
+        return img;
+    }
+
+    async function generateEasyplusGreenImages(eventCodeInput, settings) {
+        const resolved = settings || readEasyplusGreenSettings();
+        await ensureFontsReady();
+        await document.fonts.load(`normal 16px "${EASYPLUS_GREEN_FONT_FAMILY}"`);
+        const layout = EASYPLUS_GREEN_LAYOUT;
+        const makeCanvas = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = EASYPLUS_GREEN_DIMENSIONS.width;
+            canvas.height = EASYPLUS_GREEN_DIMENSIONS.height;
+            return canvas;
+        };
+
+        const screenCanvas = makeCanvas();
+        const ctx = screenCanvas.getContext('2d');
+        ctx.fillStyle = EASYPLUS_GREEN_COLORS.screen;
+        ctx.fillRect(0, 0, screenCanvas.width, screenCanvas.height);
+        drawEasyplusGreenLine(ctx, 'Emergency Alert System', layout.titleTop, layout.centerX, EASYPLUS_GREEN_COLORS.text);
+        const lines = easyplusGreenEventLines(eventCodeInput, resolved);
+        let top = layout.eventTop;
+        lines.english.forEach((line, index) => {
+            drawEasyplusGreenLine(ctx, line, top + index * layout.lineStep, layout.centerX, EASYPLUS_GREEN_COLORS.text);
+        });
+        if (lines.english.length) top += (lines.english.length - 1) * layout.lineStep + layout.blockGap;
+        lines.spanish.forEach((line, index) => {
+            drawEasyplusGreenLine(ctx, line, top + index * layout.lineStep, layout.centerX, EASYPLUS_GREEN_COLORS.text);
+        });
+        const screen = await canvasToLoadedImage(screenCanvas);
+
+        if (!resolved.preroll || !(resolved.prerollSeconds > 0)) {
+            return { screen, intro: null };
+        }
+        const preroll = EASYPLUS_GREEN_PREROLL;
+        const introCanvas = makeCanvas();
+        const ictx = introCanvas.getContext('2d');
+        ictx.fillStyle = EASYPLUS_GREEN_COLORS.prerollScreen;
+        ictx.fillRect(0, 0, introCanvas.width, preroll.bandTop);
+        ictx.fillStyle = EASYPLUS_GREEN_COLORS.prerollBand;
+        ictx.fillRect(0, preroll.bandTop, introCanvas.width, introCanvas.height - preroll.bandTop);
+        wrapToColumns(resolved.prerollTitle, preroll.columns).slice(0, 3).forEach((line, index, all) => {
+            const firstTop = preroll.titleTop - ((all.length - 1) * layout.lineStep) / 2;
+            drawEasyplusGreenLine(ictx, line, firstTop + index * layout.lineStep, preroll.titleCenterX, EASYPLUS_GREEN_COLORS.prerollTitle,
+                EASYPLUS_GREEN_DOT.titleWidth);
+        });
+        wrapToColumns(resolved.prerollMessage, preroll.columns).slice(0, 3).forEach((line, index) => {
+            drawEasyplusGreenLine(ictx, line, preroll.messageTop + index * layout.lineStep, preroll.messageCenterX, EASYPLUS_GREEN_COLORS.text);
+        });
+        const intro = await canvasToLoadedImage(introCanvas);
+        return { screen, intro: { image: intro, ms: Math.round(resolved.prerollSeconds * 1000) } };
+    }
+
     const EASYCAP_SETTING_IDS = Object.freeze({
         title: 'crawlEasycapTitle',
         showEvent: 'crawlEasycapShowEvent',
@@ -5176,6 +5456,19 @@ async function initCrawlEditor() {
                         }
                     }
 
+                    else if (descriptor.source === EASYPLUS_GREEN_SOURCE) {
+                        const eventCode = document.getElementById('easyplusEventCode').value;
+                        const images = await generateEasyplusGreenImages(eventCode, readEasyplusGreenSettings());
+                        return {
+                            image: images.screen,
+                            width: EASYPLUS_GREEN_DIMENSIONS.width,
+                            height: EASYPLUS_GREEN_DIMENSIONS.height,
+                            topLeft: getPremadeTopLeft(descriptor.source),
+                            source: descriptor.source,
+                            intro: images.intro
+                        };
+                    }
+
                     else if (descriptor.source === 'easyplus') {
                         const originator = document.getElementById('easyplusOriginator').value;
                         const eventCode = document.getElementById('easyplusEventCode').value;
@@ -5315,11 +5608,9 @@ async function initCrawlEditor() {
                     else if (descriptor.source === PSC_902_SOURCE) {
                         stopDasdecRotationState();
                         window.__dasdecBackground = null;
-                        const crawlModeValue = document.getElementById('crawlMode').value;
-                        const rawHeader = crawlModeValue === 'header'
-                            ? document.getElementById('crawlRawHeader').value
-                            : document.getElementById('crawlText').value;
-                        const model = await formatPsc902(rawHeader, crawlModeValue === 'header', readAlertPickerChoice());
+                        const fromHeader = document.getElementById('crawlMode').value === 'header';
+                        const rawHeader = fromHeader ? document.getElementById('crawlRawHeader').value : '';
+                        const model = await formatPsc902(rawHeader, fromHeader, readAlertPickerChoice());
                         const media = await generatePsc902ScreenImage(model);
                         if (media) {
                             return {
@@ -5407,6 +5698,8 @@ async function initCrawlEditor() {
         if (resolvedAssets.image && (mode === 'image' || mode === 'premade')) {
             generator.setBgImage(resolvedAssets.image);
         }
+        const intro = mode === 'premade' && resolvedAssets.intro ? resolvedAssets.intro : null;
+        generator.setIntro(intro ? intro.image : null, intro ? intro.ms : 0);
         generator.textShadow = mode === 'premade' && resolvedAssets.source === PSC_902_SOURCE
             ? { color: PSC_902_SHADOW_COLOR, offset: PSC_902_CRAWL_SHADOW }
             : null;
@@ -5495,6 +5788,8 @@ async function initCrawlEditor() {
             crawlVideoBarY: value('crawlVideoBarY'),
             crawlVideoBarHeight: value('crawlVideoBarHeight'),
             crawlVideoBarOpacity: value('crawlVideoBarOpacity'),
+            crawlBarColor: value('crawlBarColor') || '#000000',
+            crawlImageBar: checked('crawlImageBar'),
             crawlVideoStart: value('crawlVideoStart'),
             crawlVideoEnd: value('crawlVideoEnd'),
             crawlVideoStopAtEnd: checked('crawlVideoStopAtEnd'),
@@ -5554,7 +5849,8 @@ async function initCrawlEditor() {
             usesCrawlText ? `${controls.crawlMode}:${controls.rawHeader}:${controls.text}` : '',
             usesCrawlText ? `${controls.useLocalTZ}:${controls.useOverrideTZ}:${controls.overrideSender}` : '',
             usesCrawlText ? controls.repetitions : '',
-            easycap ? JSON.stringify(readEasycapSettings()) : ''
+            easycap ? JSON.stringify(readEasycapSettings()) : '',
+            source === EASYPLUS_GREEN_SOURCE ? JSON.stringify(readEasyplusGreenSettings()) : ''
         ].join('|');
     }
 
@@ -5688,11 +5984,13 @@ async function initCrawlEditor() {
         applyBackgroundToGenerator(generator, controls.crawlBackgroundMode, backgroundAssets, controls.crawlBackgroundVideoFit);
         generator.setBgVideoRange(controls.crawlVideoStart, controls.crawlVideoEnd, controls.crawlVideoStopAtEnd);
         const opacityPercent = Number(controls.crawlVideoBarOpacity);
-        generator.setOverlayBar(controls.crawlBackgroundMode === 'video' && backgroundAssets.video ? {
+        const barShown = (controls.crawlBackgroundMode === 'video' && backgroundAssets.video)
+            || (controls.crawlBackgroundMode === 'image' && controls.crawlImageBar);
+        generator.setOverlayBar(barShown ? {
             position: controls.crawlVideoBarPosition,
             y: controls.crawlVideoBarY,
             height: controls.crawlVideoBarHeight,
-            color: controls.bgColor,
+            color: controls.crawlBarColor,
             opacity: Number.isFinite(opacityPercent) && controls.crawlVideoBarOpacity !== '' ? opacityPercent / 100 : 1
         } : null);
 
@@ -5784,8 +6082,10 @@ async function initCrawlEditor() {
         'crawlKerning', 'crawlTextWidth', 'crawlRestartDelay', 'crawlRepetitions',
         'crawlBackgroundMode', 'crawlBackgroundImageFile', 'crawlBackgroundVideoFile', 'crawlBackgroundVideoFit', 'crawlBackgroundPremadeSelect',
         'crawlVideoBarPosition', 'crawlVideoBarY', 'crawlVideoBarHeight', 'crawlVideoBarOpacity',
+        'crawlBarColor', 'crawlImageBar',
         'crawlVideoStart', 'crawlVideoEnd', 'crawlVideoStopAtEnd',
         'easyplusOriginator', 'easyplusEventCode',
+        ...EASYPLUS_GREEN_SETTING_IDS,
         ...Object.values(EASYCAP_SETTING_IDS)
     ];
 
@@ -6117,12 +6417,28 @@ async function initCrawlEditor() {
             bgColorInput.disabled = true;
         }
 
+        syncCrawlBarVisibility();
+
         if (mode !== 'premade') {
             clearPremadeInputLocks();
         } else {
             syncPremadeInputLocks();
         }
     });
+
+    function syncCrawlBarVisibility() {
+        const mode = document.getElementById('crawlBackgroundMode').value;
+        const imageBar = document.getElementById('crawlImageBar');
+        const show = (id, visible) => {
+            const el = document.getElementById(id);
+            if (el) el.style.display = visible ? 'block' : 'none';
+        };
+        show('crawlBarSettings', mode === 'image' || mode === 'video');
+        show('crawlImageBarRow', mode === 'image');
+        show('crawlBarFields', mode === 'video' || (mode === 'image' && Boolean(imageBar && imageBar.checked)));
+    }
+
+    document.getElementById('crawlImageBar').addEventListener('change', syncCrawlBarVisibility);
 
     const crawlBackgroundPremadeSelect = document.getElementById('crawlBackgroundPremadeSelect');
     if (crawlBackgroundPremadeSelect) {
@@ -6465,6 +6781,10 @@ async function initCrawlEditor() {
         if (typeof normalized.crawlFontFamily === 'string') {
             normalized.crawlFontFamily = currentFontFamily(normalized.crawlFontFamily);
         }
+        if (!Object.prototype.hasOwnProperty.call(normalized, 'crawlBarColor')
+            && typeof normalized.crawlBgColor === 'string' && normalized.crawlBgColor) {
+            normalized.crawlBarColor = normalized.crawlBgColor;
+        }
         if (!Object.prototype.hasOwnProperty.call(normalized, 'crawlTopLeftManual')) {
             const mode = normalizeCrawlBackgroundMode(normalized.crawlBackgroundMode);
             const wasPositioned = (value) => {
@@ -6762,6 +7082,10 @@ async function initCrawlEditor() {
     if (!premadeSelectForPsc902.querySelector('option[value="trilithic:psc_902"]')) {
         premadeSelectForPsc902.add(new Option('Trilithic PSC-902 (Texscan-MSI)', 'trilithic:psc_902'));
     }
+    if (!premadeSelectForPsc902.querySelector(`option[value="${EASYPLUS_GREEN_PREMADE}"]`)) {
+        const grayOption = premadeSelectForPsc902.querySelector('option[value="easyplus:easyplus_gray"]');
+        premadeSelectForPsc902.add(new Option(EASYPLUS_GREEN_LABEL, EASYPLUS_GREEN_PREMADE), grayOption ? grayOption.nextSibling : null);
+    }
     Object.entries(EASYCAP_PREMADE_VALUES).forEach(([source, value]) => {
         if (!premadeSelectForPsc902.querySelector(`option[value="${value}"]`)) {
             premadeSelectForPsc902.add(new Option(EASYCAP_LABELS[source], value));
@@ -6773,7 +7097,12 @@ async function initCrawlEditor() {
         if (event.isTrusted && event.target.value === `trilithic:${PSC_902_SOURCE}`) {
             applyCrawlStylePreset(PSC_902_SOURCE);
         }
+        if (event.isTrusted && event.target.value === EASYPLUS_GREEN_PREMADE) {
+            applyCrawlStylePreset(EASYPLUS_GREEN_SOURCE);
+        }
     });
+
+    document.getElementById('easyplusEventCode').addEventListener('change', syncSpanishEventPlaceholder);
 
     document.getElementById('crawlBackgroundPremadeSelect').dispatchEvent(new Event('change', { bubbles: true }));
 
@@ -6820,6 +7149,27 @@ async function initCrawlEditor() {
                     }
                 },
                 {
+                    id: EASYPLUS_GREEN_SOURCE,
+                    label: EASYPLUS_GREEN_LABEL,
+                    settings: {
+                        crawlBackgroundMode: 'premade',
+                        crawlBackgroundPremadeSelect: EASYPLUS_GREEN_PREMADE,
+                        crawlWidth: String(EASYPLUS_GREEN_DIMENSIONS.width),
+                        crawlHeight: String(EASYPLUS_GREEN_DIMENSIONS.height),
+                        crawlFontFamily: EASYPLUS_GREEN_FONT_FAMILY,
+                        crawlFontSize: String(EASYPLUS_GREEN_LAYOUT.crawlFontSize),
+                        crawlFontStyle: 'normal',
+                        crawlTextColor: EASYPLUS_GREEN_COLORS.text,
+                        crawlOutlineColor: EASYPLUS_GREEN_COLORS.border,
+                        crawlOutlineWidth: '4',
+                        crawlOutlineJoin: 'miter',
+                        crawlKerning: '0',
+                        crawlTextWidth: String(EASYPLUS_GREEN_LAYOUT.crawlTextWidth),
+                        crawlSpeed: '1',
+                        crawlUseVDSMode: false
+                    }
+                },
+                {
                     id: 'easyplus_gray',
                     label: 'EASyPLUS Gray',
                     settings: {
@@ -6855,6 +7205,30 @@ async function initCrawlEditor() {
                         crawlFontSize: String(PSC_902_CRAWL_FONT_SIZE),
                         crawlFontStyle: 'normal',
                         crawlTextColor: PSC_902_TEXT_COLOR,
+                        crawlOutlineWidth: '0',
+                        crawlKerning: '0',
+                        crawlTextWidth: '100',
+                        crawlUseVDSMode: false
+                    }
+                }
+            ]
+        },
+        {
+            label: 'Scroll only (over your video)',
+            presets: [
+                {
+                    id: 'easyplus_scroll',
+                    label: 'EASyPLUS Scroll Only',
+                    settings: {
+                        crawlBackgroundMode: 'video',
+                        crawlVideoBarPosition: 'safe_top',
+                        crawlVideoBarHeight: '0',
+                        crawlBarColor: '#000000',
+                        crawlVideoBarOpacity: '100',
+                        crawlImageBar: true,
+                        crawlFontFamily: EASYPLUS_GREEN_FONT_FAMILY,
+                        crawlFontStyle: 'normal',
+                        crawlTextColor: EASYPLUS_GREEN_COLORS.text,
                         crawlOutlineWidth: '0',
                         crawlKerning: '0',
                         crawlTextWidth: '100',
@@ -7273,6 +7647,7 @@ async function initCrawlEditor() {
                 setVal('endecMode', params?.endecMode != null ? params.endecMode : '');
                 setVal('easyplusOriginator', params?.easyplusOriginator);
                 setVal('easyplusEventCode', params?.easyplusEventCode);
+                applyEasyplusGreenParams(params);
                 setVal('crawlRepetitions', params?.repetitions);
                 setOverrideSender(params);
                 applyEasycapSettingsToControls(params?.easycap);
@@ -7316,6 +7691,8 @@ async function initCrawlEditor() {
                     height: assets && Number.isFinite(assets.height) ? assets.height : 0,
                     topLeftX: tlx,
                     topLeftY: tly,
+                    introImage: assets && assets.intro ? assets.intro.image.src : null,
+                    introMs: assets && assets.intro ? assets.intro.ms : 0,
                     scroll: !PREMADE_STATIC_SOURCES.has(source)
                         && !(selectedEasycapSource(premade) && !easycapCrawlActive(source, readEasycapSettings()))
                         && !(descriptor && descriptor.type === SCREEN_TYPE && getScreen(source) && getScreen(source).crawl && getScreen(source).crawl.enabled === false)
@@ -7371,6 +7748,8 @@ async function initCrawlEditor() {
                 setVal('crawlVideoBarY', params.videoBarY);
                 setVal('crawlVideoBarHeight', params.videoBarHeight);
                 setVal('crawlVideoBarOpacity', params.videoBarOpacity);
+                setVal('crawlBarColor', params.barColor != null ? params.barColor : (params.bgMode === 'video' ? params.bgColor : null));
+                setChk('crawlImageBar', params.imageBar === true);
                 setVal('crawlVideoStart', params.videoStart);
                 setVal('crawlVideoEnd', params.videoEnd);
                 setChk('crawlVideoStopAtEnd', params.videoStopAtEnd);
@@ -7380,6 +7759,7 @@ async function initCrawlEditor() {
                 }
                 setVal('crawlRepetitions', params.repetitions);
                 applyEasycapSettingsToControls(params.easycap);
+                applyEasyplusGreenParams(params);
                 setVal('crawlExportGifFps', params.gifFps);
                 setVal('crawlExportVideoFps', params.videoFps);
                 setVal('crawlExportVideoFormat', params.videoFormat);

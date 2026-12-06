@@ -5,8 +5,8 @@
         "type": "wfo",
         "id": "GSP"
     },
-    "rev": 8,
-    "updatedAt": "2026-11-02",
+    "rev": 9,
+    "updatedAt": "2026-11-22",
     "voices": [
         "paul"
     ],
@@ -690,14 +690,15 @@
         {
             "id": "walhalla",
             "match": "Walhalla",
+            "caseSensitive": false,
             "replace": {
-                "kind": "vtml",
-                "markup": "Wal<vtml_phoneme alphabet=\"x-cmu\" ph=\"HH AO1 L AH\">halla</vtml_phoneme>"
+                "kind": "phoneme",
+                "ph": "W AO1 L # HH AO1 L AH0"
             },
             "sources": [
                 {
                     "source": "community",
-                    "submission": "sub_0790ddb321fe4fb3"
+                    "submission": "sub_d30f30cc4dd0c9a6"
                 }
             ]
         },

@@ -180,9 +180,32 @@ function inspect(file) {
     return { file, kind, machine: pe.machine, warnings };
 }
 
+// Nyquist plug-ins are matched by their ;name line, the way Audacity names their macro command
+// ("Automatic Gain Control..." -> AutomaticGainControl:), so the norm is recomputed from the file
+// every run instead of being kept from the previous manifest.
+function nyquistName(text) {
+    const m = /^[;$]name\s+(?:"((?:[^"\\]|\\.)*)"|\(_\s*"((?:[^"\\]|\\.)*)"\s*\)|(\S+))/m.exec(text);
+    if (!m) return '';
+    return (m[1] ?? m[2] ?? m[3]).replace(/\\(.)/g, '$1').replace(/\.\.\.$/, '').trim();
+}
+
+function inspectNyquist(file) {
+    const text = readFileSync(join(pluginDir, file), 'utf8');
+    if (text.startsWith(LFS_POINTER)) return { file, error: 'Git LFS pointer, not a real plug-in (run `git lfs pull`)' };
+    if (!/^[;$]nyquist\s+plug-?in\b/m.test(text)) return { file, error: 'no ";nyquist plug-in" header line' };
+    const warnings = [];
+    let name = nyquistName(text);
+    if (!name) {
+        name = basename(file, '.ny');
+        warnings.push(`no ;name line; macros reach it as "${norm(name)}"`);
+    }
+    return { file, kind: 'nyquist', nyquistNorm: norm(name), warnings };
+}
+
 const files = readdirSync(pluginDir, { withFileTypes: true })
-    .filter((d) => d.isFile() && /\.dll$/i.test(d.name))
+    .filter((d) => d.isFile() && /\.(dll|ny)$/i.test(d.name))
     .map((d) => d.name);
+const isNyquist = (file) => /\.ny$/i.test(file);
 
 let existing = [];
 if (existsSync(manifestPath)) {
@@ -205,7 +228,7 @@ const notes = [];
 const inspected = new Map();
 
 for (const file of files) {
-    const info = inspect(file);
+    const info = isNyquist(file) ? inspectNyquist(file) : inspect(file);
     inspected.set(file, info);
     if (info.error) problems.push(`${file}: ${info.error}`);
     for (const w of info.warnings || []) notes.push(`${file}: ${w}`);
@@ -217,13 +240,13 @@ const entries = kept.map((e) => {
     if (info && info.kind && e.kind && info.kind !== e.kind) {
         notes.push(`${e.file}: kind changed ${e.kind} -> ${info.kind}`);
     }
-    return { file: e.file, norm: e.norm, kind };
+    return { file: e.file, norm: info && info.nyquistNorm && e.norm !== info.nyquistNorm && !ALIASES.some((a) => a.file === e.file && a.norm === e.norm) ? info.nyquistNorm : e.norm, kind };
 });
 
 for (const file of added) {
     const info = inspected.get(file);
     if (info.error) continue;
-    const derived = NORM_OVERRIDES[file] || norm(basename(file, '.dll'));
+    const derived = NORM_OVERRIDES[file] || info.nyquistNorm || norm(basename(file, '.dll'));
     entries.push({ file, norm: derived, kind: info.kind || 'vst' });
     if (!NORM_OVERRIDES[file] && (info.kind === 'ladspa' || info.kind === 'vamp')) {
         notes.push(`${file}: ${info.kind} plugin added with norm "${derived}" - macros call these by their Audacity effect name, so add a NORM_OVERRIDES entry if it differs`);
@@ -281,13 +304,13 @@ if (checkOnly) {
         console.error(`\n${manifestPath} is out of date. Run: node tools/generate-plugin-manifest.mjs`);
         process.exit(1);
     }
-    console.log(`Manifest is up to date (${entries.length} entries, ${present.size} DLLs).`);
+    console.log(`Manifest is up to date (${entries.length} entries, ${present.size} plug-in files).`);
     process.exit(0);
 }
 
 if (drift) writeFileSync(manifestPath, serialized);
 
 const aliases = entries.length - new Set(entries.map((e) => e.file)).size;
-console.log(`${drift ? 'Wrote' : 'Unchanged:'} ${entries.length} entries for ${present.size} DLLs in ${manifestPath}`);
+console.log(`${drift ? 'Wrote' : 'Unchanged:'} ${entries.length} entries for ${present.size} plug-in files in ${manifestPath}`);
 console.log(`  ${added.length} added, ${dropped.length} removed, ${kept.length} kept in order, ${aliases} alias norm(s)`);
 if (dropped.length) console.log(`  removed: ${dropped.map((e) => e.file + ' (' + e.norm + ')').join(', ')}`);

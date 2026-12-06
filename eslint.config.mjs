@@ -14,6 +14,7 @@ export default [
             'assets/js/marked.js',
             'assets/js/sox.js',
             'assets/js/spfy_wasm.js',
+            'assets/js/nyquist.js',
             'assets/js/seatty-same-wasm.js',
             'assets/wasm_tts_voices/**',
             'test/e2e-rs/target/**',

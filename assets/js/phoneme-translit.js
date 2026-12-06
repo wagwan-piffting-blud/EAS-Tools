@@ -8,6 +8,7 @@ export const Backend = Object.freeze({
     VTML: "vtml",
     BAL: "bal",
     DT: "dt",
+    SPR: "spr",
     ALL: "all",
 });
 
@@ -411,6 +412,7 @@ function backendName(backend) {
     if (backend === Backend.VTML) return "VTML";
     if (backend === Backend.BAL) return "BAL";
     if (backend === Backend.DT) return "DT";
+    if (backend === Backend.SPR) return "SPR";
     return String(backend ?? "");
 }
 
@@ -489,6 +491,11 @@ function validateCanonicalForBackend(tokens, backend) {
             if (!DT_PHONES.has(base)) {
                 issues.push(`${t.cmu} (maps to unsupported DT token ${base})`);
             }
+            continue;
+        }
+
+        if (backend === Backend.SPR && !resolveSprPhone(t.cmu)) {
+            issues.push(`${t.cmu} (no SPR mapping)`);
         }
     }
 
@@ -689,10 +696,128 @@ export function emitDectalk(tokens, { wrapBrackets = true } = {}) {
     return wrapBrackets ? `[:phoneme on] [${body}]` : body;
 }
 
+export const SPR_TO_CMU = Object.freeze({
+    a: "AA", A: "AE", H: "AH", c: "AO", W: "AW", x: "AX", Y: "AY",
+    i: "IY", I: "IH", e: "EY", E: "EH", R: "ER", u: "UW", U: "UH",
+    o: "OW", X: "IX", O: "OY",
+    p: "P", b: "B", t: "T", d: "D", k: "K", g: "G", f: "F", v: "V",
+    s: "S", z: "Z", m: "M", n: "N", l: "L", r: "R", w: "W", y: "Y",
+    C: "CH", J: "JH", T: "TH", D: "DH", S: "SH", Z: "ZH", G: "NG",
+    N: "EN", F: "DX", h: "HH",
+});
+
+const CMU_TO_SPR = Object.freeze({
+    ...invertMap(SPR_TO_CMU),
+    AXR: "R",
+    EL: "l",
+    EM: "m",
+});
+
+const SPR_NUCLEI = new Set([...CMU_VOWELS, "EN", "EL", "EM"]);
+
+const SPR_ONSETS = new Set([
+    "P R", "P L", "B R", "B L", "T R", "D R", "K R", "K L", "G R", "G L",
+    "F R", "F L", "TH R", "SH R",
+    "S P", "S T", "S K", "S M", "S N", "S L", "S W", "S F",
+    "T W", "D W", "K W", "G W", "TH W",
+    "P Y", "B Y", "F Y", "V Y", "K Y", "G Y", "M Y", "HH Y",
+    "S P R", "S P L", "S T R", "S K R", "S K W", "S K L", "S P Y", "S K Y",
+]);
+
+function resolveSprPhone(cmu) {
+    return (
+        CMU_TO_SPR[cmu] ??
+        CMU_TO_SPR[CMU_PARSE_ALIASES[cmu] ?? cmu] ??
+        CMU_TO_SPR[normalizeCmuBase(cmu)] ??
+        null
+    );
+}
+
+function sprBody(input) {
+    const s = String(input ?? "");
+    const groups = [...s.matchAll(/\\!\[([^\]]*)\]/g)].map(m => m[1]);
+    if (groups.length) return groups.join("");
+    const bracketed = s.match(/^\s*\[([^\]]*)\]\s*$/);
+    return bracketed ? bracketed[1] : s;
+}
+
+export function looksLikeSpr(input) {
+    const s = String(input ?? "").trim();
+    if (/\\!\[/.test(s)) return true;
+    const body = sprBody(s).trim();
+    return /^[.012_A-Za-z]+$/.test(body) && body.includes(".") && /[012]/.test(body);
+}
+
+export function parseSpr(input) {
+    const out = [];
+    let pendingStress = null;
+    for (const ch of sprBody(input)) {
+        if (/\s/.test(ch) || ch === ".") continue;
+        if (ch === "0" || ch === "1" || ch === "2") {
+            pendingStress = Number(ch);
+            continue;
+        }
+        if (ch === "_") {
+            out.push(symToken("_"));
+            continue;
+        }
+        const cmu = SPR_TO_CMU[ch];
+        if (!cmu) throw new Error(`Unknown SPR symbol "${ch}"`);
+        if (CMU_VOWELS.has(cmu)) {
+            out.push(phoneToken(cmu, pendingStress ?? 0));
+            pendingStress = null;
+        } else {
+            out.push(phoneToken(cmu, null));
+        }
+    }
+    return out;
+}
+
+function isSprOnset(cluster) {
+    if (cluster.length === 0) return true;
+    if (cluster.length === 1) return cluster[0] !== "NG";
+    return SPR_ONSETS.has(cluster.join(" "));
+}
+
+export function sprSyllables(tokens) {
+    const phones = tokens.filter(t => t.type === "phone").map(t => ({ cmu: t.cmu, stress: t.stress }));
+    const nuclei = [];
+    phones.forEach((p, i) => {
+        if (SPR_NUCLEI.has(p.cmu)) nuclei.push(i);
+    });
+    if (!nuclei.length) return phones.length ? [{ stress: 0, phones: phones.map(p => p.cmu) }] : [];
+
+    const starts = [0];
+    for (let n = 1; n < nuclei.length; n++) {
+        const from = nuclei[n - 1] + 1;
+        const to = nuclei[n];
+        const cluster = phones.slice(from, to).map(p => p.cmu);
+        let k = 0;
+        while (k < cluster.length && !isSprOnset(cluster.slice(k))) k++;
+        starts.push(from + k);
+    }
+
+    return nuclei.map((nucleus, n) => {
+        const end = n + 1 < starts.length ? starts[n + 1] : phones.length;
+        return {
+            stress: phones[nucleus].stress ?? 0,
+            phones: phones.slice(starts[n], end).map(p => p.cmu),
+        };
+    });
+}
+
+export function emitSpr(tokens, { wrap = true } = {}) {
+    const body = sprSyllables(tokens)
+        .map(syl => "." + syl.stress + syl.phones.map(cmu => resolveSprPhone(cmu) ?? "").join(""))
+        .join("");
+    return wrap ? `\\![${body}]` : body;
+}
+
 function parseByBackend(input, backend) {
     if (backend === Backend.VTML) return parseVTML(input);
     if (backend === Backend.BAL) return parseBalabolka(input);
     if (backend === Backend.DT) return parseDectalk(input);
+    if (backend === Backend.SPR) return parseSpr(input);
     if (backend === Backend.ALL) {
         let output = "";
         try {
@@ -717,6 +842,7 @@ function normalizeBackend(backend) {
     if (value === Backend.VTML || value === "cmu" || value === "x-cmu" || value === "arpabet") return Backend.VTML;
     if (value === Backend.BAL || value === "balabolka") return Backend.BAL;
     if (value === Backend.DT || value === "dectalk" || value === "dec-talk") return Backend.DT;
+    if (value === Backend.SPR || value === "speechify") return Backend.SPR;
     if (value === Backend.ALL || value === "*") return Backend.ALL;
     return value;
 }
@@ -852,7 +978,7 @@ export function convertPhonemes(input, {
     lexicon = null,
     beamWidth = 48,
 } = {}) {
-    const backends = [Backend.VTML, Backend.BAL, Backend.DT];
+    const backends = looksLikeSpr(input) ? [Backend.SPR] : [Backend.VTML, Backend.BAL, Backend.DT];
 
     const candidates = [];
     for (const backend of backends) {
@@ -935,6 +1061,10 @@ export function wordToBackend(word, backend, {
         validateCanonicalForBackend(canonical, Backend.DT);
         return emitDectalk(canonical, emitOpts);
     }
+    if (backend === Backend.SPR) {
+        validateCanonicalForBackend(canonical, Backend.SPR);
+        return emitSpr(canonical, emitOpts);
+    }
     if (backend === Backend.ALL) {
         const lines = [];
 
@@ -960,6 +1090,13 @@ export function wordToBackend(word, backend, {
             lines.push(`DT:   [ERROR] ${err.message}`);
         }
 
+        try {
+            validateCanonicalForBackend(canonical, Backend.SPR);
+            lines.push("SPR:  " + emitSpr(canonical, emitOpts));
+        } catch (err) {
+            lines.push(`SPR:  [ERROR] ${err.message}`);
+        }
+
         return lines.join("\n\n").trim();
     }
     throw new Error(`Unknown backend: ${backend}`);
@@ -972,7 +1109,7 @@ export function crossPhonemes(input, fromBackend, toBackend, emitOpts = {}) {
     const from = normalizeBackend(fromBackend);
     const to = normalizeBackend(toBackend);
 
-    const validBackends = new Set([Backend.VTML, Backend.BAL, Backend.DT]);
+    const validBackends = new Set([Backend.VTML, Backend.BAL, Backend.DT, Backend.SPR]);
     if (from !== Backend.ALL && !validBackends.has(from)) {
         throw new Error(`Unknown source backend: ${fromBackend}`);
     }
@@ -982,7 +1119,7 @@ export function crossPhonemes(input, fromBackend, toBackend, emitOpts = {}) {
 
     const parseCandidates = [];
     const fromCandidates = from === Backend.ALL
-        ? [Backend.VTML, Backend.BAL, Backend.DT]
+        ? (looksLikeSpr(raw) ? [Backend.SPR] : [Backend.VTML, Backend.BAL, Backend.DT])
         : [from];
 
     for (const candidate of fromCandidates) {
@@ -1030,6 +1167,10 @@ export function crossPhonemes(input, fromBackend, toBackend, emitOpts = {}) {
         }
         if (backend === Backend.BAL) return emitBalabolka(canonical, emitOpts);
         if (backend === Backend.DT) return emitDectalk(canonical, emitOpts);
+        if (backend === Backend.SPR) {
+            validateCanonicalForBackend(canonical, Backend.SPR);
+            return emitSpr(canonical, emitOpts);
+        }
         throw new Error(`Unknown target backend: ${backend}`);
     }
 
@@ -1037,7 +1178,8 @@ export function crossPhonemes(input, fromBackend, toBackend, emitOpts = {}) {
         let output = "";
         output += "VTML: " + emitTo(Backend.VTML) + "\n\n";
         output += "BAL:  " + emitTo(Backend.BAL) + "\n\n";
-        output += "DT:   " + emitTo(Backend.DT);
+        output += "DT:   " + emitTo(Backend.DT) + "\n\n";
+        output += "SPR:  " + emitTo(Backend.SPR);
         return output.trim();
     }
 

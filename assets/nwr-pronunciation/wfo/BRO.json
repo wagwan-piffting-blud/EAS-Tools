@@ -5,8 +5,8 @@
         "type": "wfo",
         "id": "BRO"
     },
-    "rev": 4,
-    "updatedAt": "2026-11-01",
+    "rev": 5,
+    "updatedAt": "2026-11-08",
     "voices": [
         "paul"
     ],
@@ -39,15 +39,8 @@
     ],
     "prosody": {
         "speed": {
-            "value": 107,
-            "verified": false,
-            "notes": "Present. Office speed sheet (green, 2026-11-01). Was 100 before.",
-            "variants": [
-                {
-                    "value": 90,
-                    "label": "Early 2016 BMH"
-                }
-            ]
+            "value": 100,
+            "notes": "Community submission sub_9c7f84e1020f109e"
         },
         "commaPauseMs": {
             "value": 200,

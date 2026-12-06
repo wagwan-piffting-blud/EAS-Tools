@@ -15,6 +15,7 @@
             noSelectionText: 'Select...',
             searchLabel: null,
             matchValue: false,
+            labelWithGroup: false,
             className: ''
         }, options || {});
 
@@ -100,8 +101,13 @@
 
         const selectedText = () => {
             const opt = select.options[select.selectedIndex];
-            return opt ? (opt.textContent || '').trim() : '';
+            if (!opt) return '';
+            const text = (opt.textContent || '').trim();
+            const group = opt.parentNode && opt.parentNode.tagName === 'OPTGROUP' ? opt.parentNode.label : '';
+            return opts.labelWithGroup && group && text ? group + ': ' + text : text;
         };
+
+        const tierOf = (optgroup) => (optgroup && optgroup.dataset ? optgroup.dataset.tier || '' : '');
 
         const syncLabel = () => {
             labelSpan.textContent = selectedText() || opts.noSelectionText;
@@ -136,8 +142,10 @@
             if (!terms.length) return 0;
             let hay = (optionEl.textContent || '').toLowerCase();
             if (opts.matchValue) hay += ' ' + String(optionEl.value || '').toLowerCase();
-            const group = optionEl.parentNode && optionEl.parentNode.tagName === 'OPTGROUP' ? optionEl.parentNode.label : '';
+            const parent = optionEl.parentNode && optionEl.parentNode.tagName === 'OPTGROUP' ? optionEl.parentNode : null;
+            const group = parent ? parent.label : '';
             if (group) hay += ' ' + group.toLowerCase();
+            if (tierOf(parent)) hay += ' ' + tierOf(parent).toLowerCase();
             const words = hay.split(/[^a-z0-9]+/).filter(Boolean);
             let score = 0;
             for (const t of terms) {
@@ -154,7 +162,10 @@
             list.textContent = '';
             optionEls = [];
             const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+            const current = select.options[select.selectedIndex];
+            const variantOf = current && current.hidden && current.dataset ? current.dataset.variantOf || '' : '';
             let counter = 0;
+            let lastTier = '';
             const makeOpt = (optionEl) => {
                 if (optionEl.hidden) return null;
                 const score = scoreOf(optionEl, terms);
@@ -171,7 +182,7 @@
                     li.setAttribute('aria-disabled', 'true');
                     li.classList.add('is-disabled');
                 }
-                const isSel = optionEl.selected;
+                const isSel = optionEl.selected || (variantOf !== '' && optionEl.value === variantOf);
                 li.setAttribute('aria-selected', isSel ? 'true' : 'false');
                 if (isSel) li.classList.add('is-selected');
                 return li;
@@ -186,10 +197,20 @@
                     }
                     if (terms.length) groupLis.sort(byScore);
                     if (groupLis.length) {
+                        const tier = tierOf(child);
+                        if (tier && tier !== lastTier) {
+                            const tierHead = document.createElement('li');
+                            tierHead.className = 'ss-combo__tier';
+                            tierHead.setAttribute('role', 'presentation');
+                            tierHead.setAttribute('aria-hidden', 'true');
+                            tierHead.textContent = tier;
+                            list.appendChild(tierHead);
+                        }
+                        lastTier = tier;
                         const group = document.createElement('li');
-                        group.className = 'ss-combo__group';
+                        group.className = 'ss-combo__group' + (tier ? ' ss-combo__group--tiered' : '');
                         group.setAttribute('role', 'group');
-                        group.setAttribute('aria-label', child.label || '');
+                        group.setAttribute('aria-label', tier ? tier + ', ' + (child.label || '') : (child.label || ''));
                         const head = document.createElement('span');
                         head.className = 'ss-combo__group-label';
                         head.setAttribute('aria-hidden', 'true');

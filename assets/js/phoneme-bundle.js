@@ -1,6 +1,6 @@
 import { CODEMIRROR_DARK_THEME_NAME, CODEMIRROR_LIGHT_THEME_NAME, USES_DARK_THEME } from './common-functions.js';
 import { createSendMenu } from './handoff.js';
-import { lexiconFromSet } from './nwr-pronunciation.js';
+import { lexiconFromSet, lexiconFromSets } from './nwr-pronunciation.js';
 
 const { Backend, wordToBackend, convertPhonemes, crossPhonemes } = window.PhonemeTools;
 
@@ -86,14 +86,33 @@ const { Backend, wordToBackend, convertPhonemes, crossPhonemes } = window.Phonem
 
     let activeWordOverrides = overrides;
 
-    async function loadNationalLexicon() {
+    async function fetchPronunciationSet(path) {
+        const resp = await fetch(new URL("../nwr-pronunciation/" + path, import.meta.url).href);
+        if (!resp.ok && resp.status !== 0) throw new Error("HTTP " + resp.status);
+        return resp.json();
+    }
+
+    async function loadLocalLexicon() {
         try {
-            const resp = await fetch(new URL("../nwr-pronunciation/national.json", import.meta.url).href);
-            if (!resp.ok && resp.status !== 0) throw new Error("HTTP " + resp.status);
-            Object.assign(overrides, lexiconFromSet(await resp.json()), localOverrides);
+            const index = await fetchPronunciationSet("index.json");
+            const ids = Object.keys(index?.sets || {}).filter(id => id !== "national");
+            const sets = await Promise.all(ids.map(id => fetchPronunciationSet(id + ".json").catch(() => null)));
+            return lexiconFromSets(sets.filter(Boolean));
+        } catch (err) {
+            console.warn("[PhonemeTools] office and transmitter dictionaries unavailable:", err);
+            return {};
+        }
+    }
+
+    async function loadNationalLexicon() {
+        const local = loadLocalLexicon();
+        let national = {};
+        try {
+            national = lexiconFromSet(await fetchPronunciationSet("national.json"));
         } catch (err) {
             console.warn("[PhonemeTools] Paul national dictionary unavailable:", err);
         }
+        Object.assign(overrides, await local, national, localOverrides);
     }
 
     function parseCmudict(text) {
@@ -127,6 +146,15 @@ const { Backend, wordToBackend, convertPhonemes, crossPhonemes } = window.Phonem
     }
 
     const lexiconReady = loadNationalLexicon().then(loadCmudict);
+
+    for (const id of ["phonemeOutBackend", "phonemeCrossModeFrom", "phonemeCrossModeTo"]) {
+        const select = document.getElementById(id);
+        if (!select || [...select.options].some(opt => opt.value === "spr")) continue;
+        const opt = document.createElement("option");
+        opt.value = "spr";
+        opt.textContent = "Speechify (SPR)";
+        select.appendChild(opt);
+    }
 
     mode.addEventListener("change", () => {
         const isWordMode = mode.value == "word";

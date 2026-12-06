@@ -3,15 +3,15 @@
         "Snapshot index of the VT Paul pronunciation sets. Regenerate with tools/sync-nwr-pronunciation.mjs --reindex."
     ],
     "schemaVersion": 1,
-    "revision": 374,
+    "revision": 392,
     "voices": [
         "paul"
     ],
     "sets": {
         "national": {
-            "rev": 1,
-            "sha256": "271dce7962f0061ebfee27e8af1ca57f92d74f0292cd4890c2a0007c727783be",
-            "entries": 84,
+            "rev": 5,
+            "sha256": "1217db11f0961f657c8d7664d260cc43ed17b0a2b4f9eac744d27684d01de000",
+            "entries": 96,
             "prosody": true
         },
         "wfo/ABQ": {
@@ -69,9 +69,9 @@
             "prosody": true
         },
         "wfo/ARX": {
-            "rev": 3,
-            "sha256": "1c1ac555f869b418bd7094bbae44df86a362ccf458cea077a690623d2560dabe",
-            "entries": 2,
+            "rev": 4,
+            "sha256": "66405723466d3b3771ac6c5ff719f419b8deb67137eab87e4d8fad74e331b52d",
+            "entries": 3,
             "prosody": true
         },
         "wfo/BGM": {
@@ -99,8 +99,8 @@
             "prosody": true
         },
         "wfo/BOU": {
-            "rev": 4,
-            "sha256": "bd04f2fa931244dcbee3f3b67301c6ba10694aab69f2313ac9f7374d6b9fa6db",
+            "rev": 5,
+            "sha256": "e0476c4431fb01396281f2e5c0c3d728f18870b330c490fd7c3561c6fa1f80b9",
             "entries": 15,
             "prosody": true
         },
@@ -111,8 +111,8 @@
             "prosody": true
         },
         "wfo/BRO": {
-            "rev": 4,
-            "sha256": "50c4c98b90f05d27a69cdcd3de71d6a97d13ec0de68657a6f309356e59d13729",
+            "rev": 5,
+            "sha256": "c381f0b7c14fe3af500c3badf7dc35a87930ce15e6e6ed2ea68361287d2833f1",
             "entries": 7,
             "prosody": true
         },
@@ -195,9 +195,9 @@
             "prosody": true
         },
         "wfo/DTX": {
-            "rev": 4,
-            "sha256": "a6d1dccda081db1e7d1e03b0d99546ac5d279f67fd1021d84687fa59660a77c4",
-            "entries": 4,
+            "rev": 5,
+            "sha256": "5362c3285f600f091056394a5dd29171fd4614174853d2b2dca16843f75f2bc1",
+            "entries": 5,
             "prosody": true
         },
         "wfo/DVN": {
@@ -297,8 +297,8 @@
             "prosody": true
         },
         "wfo/GSP": {
-            "rev": 8,
-            "sha256": "b96eda97956b3072fd3f057754b4ddde1cdfc111ad8798d6b29ef576aafd01c7",
+            "rev": 9,
+            "sha256": "5418d5f3141641e57739c5009b8e05d9d3d2c435ab6e7b00e007b351dfabdad4",
             "entries": 49,
             "prosody": true
         },
@@ -321,8 +321,8 @@
             "prosody": true
         },
         "wfo/HGX": {
-            "rev": 2,
-            "sha256": "72db22ed141a1e0cc66229fd77d05d0f8484e2ded20c13fab4569f557399a5bf",
+            "rev": 3,
+            "sha256": "75ff04f71a10e6394543e5f03c8a1f2d8547dc020dfe21635cc09d24c1be87f5",
             "entries": 3,
             "prosody": true
         },
@@ -477,8 +477,8 @@
             "prosody": true
         },
         "wfo/MFL": {
-            "rev": 2,
-            "sha256": "70e5c9f9d1f1b6e1bfb11c7f9c05b5b6b83d13d9f002d3bf3a4bdfc78ab80b8d",
+            "rev": 3,
+            "sha256": "7b3930a22555ec7fc8497f81275615737ce3f5e2ee442ebd4c3fa9d7c1f7050f",
             "entries": 0,
             "prosody": true
         },
@@ -561,9 +561,9 @@
             "prosody": true
         },
         "wfo/OTX": {
-            "rev": 2,
-            "sha256": "c90969a453f2be1da3419d30bf6c869356c552e00ffa025a29773ccbae5d9dca",
-            "entries": 4,
+            "rev": 4,
+            "sha256": "682e109be97160e55f7b336730dd37bbec27dfe08bb4a15b0f7228cb625cb951",
+            "entries": 7,
             "prosody": true
         },
         "wfo/OUN": {
@@ -657,9 +657,9 @@
             "prosody": true
         },
         "wfo/SGF": {
-            "rev": 1,
-            "sha256": "fad694ac1aec31bb149e5f69a258dba914f73617ed6bed17bf5402c7b1cdeb57",
-            "entries": 0,
+            "rev": 2,
+            "sha256": "ade086fb8ff4e28eeca9d10ed624257c590ea5dd0da9cbe0d0363095025a2685",
+            "entries": 1,
             "prosody": true
         },
         "wfo/SGX": {
@@ -789,8 +789,8 @@
             "prosody": true
         },
         "tx/KIH43": {
-            "rev": 1,
-            "sha256": "888441c897c2550978983073ef34cb89fdbd48e00358db42188ad2f472e07776",
+            "rev": 2,
+            "sha256": "86254d3dccd093d4bf0243a64be109dcc23e355eca97992a6a3262faea6e6f0d",
             "entries": 0,
             "prosody": true
         },
@@ -807,9 +807,9 @@
             "prosody": true
         },
         "tx/KIH61": {
-            "rev": 1,
-            "sha256": "ff1ee2a5d9370b548c0615d544a85e4388f47fa2d431cfdf63c010d505c910c1",
-            "entries": 6,
+            "rev": 4,
+            "sha256": "406135fc44b6b41d942580388c7741e278475c205bf4180778c53a77c9fb5f37",
+            "entries": 7,
             "prosody": false
         },
         "tx/KWN50": {

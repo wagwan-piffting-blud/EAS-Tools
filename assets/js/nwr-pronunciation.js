@@ -691,6 +691,32 @@ export function lexiconFromSet(set) {
     return lexicon;
 }
 
+export function lexiconFromSets(sets) {
+    const votes = new Map();
+    let order = 0;
+    for (const set of Array.isArray(sets) ? sets : []) {
+        const seen = new Set();
+        for (const entry of Array.isArray(set?.entries) ? set.entries : []) {
+            if (entry?.replace?.kind !== 'phoneme' || entry.caseSensitive) continue;
+            const word = normalizeMatch(entry.match).toLowerCase();
+            const ph = String(entry.replace.ph).trim().replace(/\s+/g, ' ');
+            if (!word || !ph || seen.has(word + '\n' + ph)) continue;
+            seen.add(word + '\n' + ph);
+            if (!votes.has(word)) votes.set(word, new Map());
+            const options = votes.get(word);
+            const vote = options.get(ph) || { ph, sets: 0, stress: (ph.match(/[012]/g) || []).length, order: order++ };
+            vote.sets++;
+            options.set(ph, vote);
+        }
+    }
+    const lexicon = {};
+    for (const [word, options] of votes) {
+        const best = [...options.values()].sort((a, b) => b.sets - a.sets || b.stress - a.stress || a.order - b.order)[0];
+        lexicon[word] = best.ph;
+    }
+    return lexicon;
+}
+
 export function describeSpeed(summary) {
     if (!summary?.speed) return '';
     const s = summary.speed;

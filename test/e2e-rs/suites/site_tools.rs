@@ -109,6 +109,62 @@ pub fn cases() -> Vec<Case> {
             },
         ),
         case(
+            "phoneme_converter_reads_and_writes_speechify_spr",
+            |tab| async move {
+                open_tool(&tab, "phoneme").await?;
+                let convert = |text: String| {
+                    let tab = tab.clone();
+                    async move {
+                        tab.exec(
+                            "document.getElementById('phonemeOutput').textContent = '';",
+                            json!([]),
+                        )
+                        .await?;
+                        set_field(&tab, "#phonemeText", &text).await?;
+                        tab.click("#phonemeConvert").await?;
+                        tab.wait_for(
+                            "document.getElementById('phonemeOutput').innerText.trim()",
+                            Duration::from_secs(25),
+                            |t: &String| !t.is_empty(),
+                        )
+                        .await
+                    }
+                };
+                set_field(&tab, "#phonemeOutBackend", "spr").await?;
+                let word: String = convert("tornado".into()).await?;
+                let body = word
+                    .strip_prefix("\\![")
+                    .and_then(|r| r.strip_suffix(']'))
+                    .unwrap_or_default();
+                ensure!(
+                    !body.is_empty()
+                        && body.split('.').skip(1).all(|syl| {
+                            syl.len() > 1
+                                && ('0'..='2').contains(&syl.chars().next().unwrap_or(' '))
+                                && syl.chars().skip(1).all(|c| c.is_ascii_alphabetic())
+                        })
+                        && body.starts_with('.'),
+                    "{word}"
+                );
+                let local: String = convert("Pottawattamie".into()).await?;
+                ensure!(
+                    local.starts_with("\\![.") && local.ends_with(']'),
+                    "{local}"
+                );
+
+                set_field(&tab, "#phonemeMode", "cross").await?;
+                set_field(&tab, "#phonemeCrossModeFrom", "spr").await?;
+                set_field(&tab, "#phonemeCrossModeTo", "bal").await?;
+                let bal: String = convert(".1hE.0lo".into()).await?;
+                ensure!(bal == "<pron sym=\"h eh 1 l ow\" />", "{bal}");
+
+                set_field(&tab, "#phonemeMode", "phoneme").await?;
+                let back: String = convert(local).await?;
+                ensure!(back == "pottawattamie", "{back}");
+                Ok(())
+            },
+        ),
+        case(
             "decoder_raw_header_flow_shows_alert_modal",
             |tab| async move {
                 open_tool(&tab, "decoder").await?;

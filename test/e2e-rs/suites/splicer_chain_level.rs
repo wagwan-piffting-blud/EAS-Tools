@@ -24,7 +24,7 @@ fn db(gain: f64) -> f64 {
 }
 
 /// Seeds the chain from a light same-origin page so the Splicer boots once, straight onto it.
-async fn open_with_chain(tab: &Tab, chain: Value) -> Result<()> {
+pub(crate) async fn open_with_chain(tab: &Tab, chain: Value) -> Result<()> {
     let has_chain = chain.as_array().is_some_and(|items| !items.is_empty());
     tab.goto("demos.html").await?;
     tab.local_storage_set(CHAIN_STORAGE_KEY, &chain.to_string())
@@ -149,7 +149,7 @@ const started = Date.now();
 })();
 "#;
 
-async fn export_samples(tab: &Tab) -> Result<Vec<f64>> {
+pub(crate) async fn export_samples(tab: &Tab) -> Result<Vec<f64>> {
     let value: Value = tab.js_async(EXPORT_CAPTURE_JS, json!([])).await?;
     ensure!(value.is_array(), "export failed: {value}");
     Ok(serde_json::from_value(value)?)
@@ -193,7 +193,7 @@ observer.observe(select, { attributes: true, attributeFilter: ['disabled'] });
 })();
 "#;
 
-async fn wait_for_macro_waveform(tab: &Tab) -> Result<()> {
+pub(crate) async fn wait_for_macro_waveform(tab: &Tab) -> Result<()> {
     let value: Value = tab.js_async(WAIT_FOR_MACRO_WAVEFORM_JS, json!([])).await?;
     ensure!(
         value != "timeout",
@@ -202,7 +202,7 @@ async fn wait_for_macro_waveform(tab: &Tab) -> Result<()> {
     Ok(())
 }
 
-fn tone_wav() -> (Vec<u8>, Vec<f64>) {
+pub(crate) fn tone_wav() -> (Vec<u8>, Vec<f64>) {
     let samples: Vec<i16> = (0..22050)
         .map(|i| {
             (0.25 * 32767.0 * (2.0 * std::f64::consts::PI * 440.0 * i as f64 / 44100.0).sin())

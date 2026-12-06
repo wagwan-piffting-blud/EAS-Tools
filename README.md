@@ -53,7 +53,7 @@ encoder, text-crawl generator, audio splicer, phoneme tools, a WarnGen replica, 
 │   ├── E2T/                   SAME-to-readable-text data and runtime
 │   ├── audacity_macros/       Audacity macro definitions and manifest
 │   ├── audacity_noises/       Noise samples used by audio macros
-│   ├── audacity_plugins/      Audio plugin definitions and manifest
+│   ├── audacity_plugins/      VST/LADSPA DLLs, Nyquist (.ny) plug-ins, and manifest
 │   ├── css/                   Shared application styles
 │   ├── demo_files/            Example alert and media inputs
 │   ├── demo_screenshots/      UI screenshots used by documentation

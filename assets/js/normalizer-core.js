@@ -73,13 +73,28 @@
     function isProductLine(text) {
         const t = text.trim().toUpperCase();
         return (
-            /^(?:TEST\.\.\.)?[A-Z][A-Z /()\-]+(?:WARNING|WATCH|ADVISORY|STATEMENT|EMERGENCY|OUTLOOK|FORECAST|MESSAGE|ALERT)(?:\.\.\.(?:UPDATED|CORRECTED|TEST))?$/.test(t) ||
+            /^(?:TEST\.\.\.)?[A-Z][A-Z /()\-]+(?:WARNING|WATCH|ADVISORY|STATEMENT|EMERGENCY|OUTLOOK|FORECAST|MESSAGE|ALERT)(?:\.\.\.(?:UPDATED|CORRECTED|TEST)(?: [A-Z ]+)?)?$/.test(t) ||
             /^WATCH COUNTY NOTIFICATION\b/.test(t)
         );
     }
 
     function isBroadcastLine(text) {
-        return /^(?:BULLETIN|URGENT)\s*-/i.test(text.trim());
+        return /^(?:BULLETIN|URGENT)\s*(?:-|$)/i.test(text.trim());
+    }
+
+    function isOfficeLine(text) {
+        return /^(?:NATIONAL WEATHER SERVICE|NWS)\b|\bRELAYED BY\b/i.test(String(text || "").trim());
+    }
+
+    function isProductTitleAt(lines, i) {
+        const t = String(lines[i] || "").trim().replace(/^TEST\.\.\.|\.\.\.TEST$/gi, "")
+            .replace(/\.\.\.(?:UPDATED?|CORRECTED|CORRECTION|AMENDED|RESENT|REISSUED|DELAYED)(?: [A-Z ]+)?$/i, "");
+        if (isProductLine(t)) return true;
+        if (!t || t.includes("...") || !/^[A-Za-z][A-Za-z0-9 /().,'&\-]+$/.test(t)) return false;
+        const after = lines.slice(i + 1, i + 6).map((l) => String(l || "").trim());
+        const officeAt = after.findIndex(isOfficeLine);
+        const timeAt = after.findIndex(isHeaderTime);
+        return officeAt >= 0 && officeAt <= 2 && timeAt > officeAt && after.slice(0, timeAt).every(Boolean);
     }
 
     // a block of county names in fixed-width columns (WCN)
@@ -90,7 +105,7 @@
 
     function isHeaderTime(text) {
         // optionally followed by the same time in a second zone: "... 2012 /1056 AM MST THU JUL 12 2012/"
-        return /^(?:\d{3,4}|\d{1,2}:\d{2})\s+[AP]M\s+[A-Z]{2,4}\s+\w{3}\s+\w{3}\s+\d{1,2}\s+\d{4}(?:\s*\/[^/]+\/)?$/i.test(
+        return /^(?:\d{1,4}|\d{1,2}:\d{2})\s+[AP]M\s+[A-Z]{2,4}\s+\w{3}\s+\w{3}\s+\d{1,2}\s+\d{4}(?:\s*\/[^/]+\/)?$/i.test(
             text.trim()
         );
     }
@@ -100,7 +115,7 @@
     }
 
     function isAwipsIdLine(text) {
-        return /^[A-Z]{3}[A-Z0-9]{3}$/.test(text.trim());
+        return /^[A-Z]{3}[A-Z0-9]{1,3}$/.test(text.trim());
     }
 
     function isUgcLine(text) {
@@ -150,8 +165,21 @@
         "cst", "mst", "pst", "edt", "cdt", "mdt", "pdt", "akst", "akdt", "hst", "eastern", "central", "mountain",
         "pacific", "local", "today", "tonight", "tomorrow", "this", "observations", "temperatures", "readings"]);
 
+    function isMixedCase(text) {
+        const lower = (text.match(/[a-z]/g) || []).length;
+        const upper = (text.match(/[A-Z]/g) || []).length;
+        return lower > 0 && lower >= (lower + upper) * 0.4;
+    }
+
+    function calmShouting(text) {
+        return text
+            .replace(/\b[A-Z]{2,}(?:[ \-][A-Z]{2,})+\b/g, (m) => (/[A-Z]{4,}/.test(m) ? m.toLowerCase() : m))
+            .replace(/\b[A-Z]{6,}\b/g, (m) => m.toLowerCase());
+    }
+
     function sentenceCaseBasic(text) {
-        text = collapseSpaces(text).toLowerCase();
+        text = collapseSpaces(text);
+        text = isMixedCase(text) ? calmShouting(text) : text.toLowerCase();
         const chars = text.split("");
         let capitalize = true;
         for (let i = 0; i < chars.length; i++) {
@@ -162,8 +190,8 @@
             // a sentence end only before a space or the end: "1.5 TO 2.5 INCHES" is not three sentences
             if (".!?".includes(chars[i]) && (i + 1 >= chars.length || /\s/.test(chars[i + 1]))) {
                 // "THE 9 A.M. AREA WEATHER OBSERVATIONS": after a.m. / p.m. a continuing word keeps the sentence
-                const tail = text.slice(i + 1).match(/^\s+([a-z]+)/);
-                capitalize = !(/\b[ap]\.m$/.test(text.slice(0, i)) && tail && TIME_CONT.has(tail[1]));
+                const tail = text.slice(i + 1).match(/^\s+([a-z]+)/i);
+                capitalize = !(/\b[ap]\.m$/i.test(text.slice(0, i)) && tail && TIME_CONT.has(tail[1].toLowerCase()));
             }
         }
         return chars.join("");
@@ -228,10 +256,10 @@
     function expandInlineTimes(text) {
         const tzAbbrevs = Object.keys(TZ_MAP).map(escapeRegExp).join("|");
         const pat = new RegExp(
-            "\\b(\\d{1,4}\\s*[AaPp][Mm]\\s*(?:" + tzAbbrevs + "))\\b",
+            "(?<![:\\d])\\b(\\d{1,2}:\\d{2}|\\d{1,4})(\\s*[AaPp][Mm]\\s*(?:" + tzAbbrevs + "))\\b",
             "gi"
         );
-        return text.replace(pat, (match) => expandTimeString(match));
+        return text.replace(pat, (match, clock, rest) => expandTimeString(clock.replace(":", "") + rest));
     }
 
     function extractMixedCaseEntities(text) {
@@ -461,20 +489,62 @@
         }
     }
 
+    // marine and forecast shorthand, the way CRS read it in 30 CWF / NSH / GLF takes (OKX, BUF, CLE, LOX 2004-2011):
+    // "SW WINDS 10 TO 15 KT. SEAS 1 FT" was "southwest winds 10 to 15 knots. Seas 1 foot"
+    const DAY_ABBR = { MON: "Monday", TUE: "Tuesday", TUES: "Tuesday", WED: "Wednesday", THU: "Thursday",
+        THUR: "Thursday", THURS: "Thursday", FRI: "Friday", SAT: "Saturday", SUN: "Sunday" };
+    const DIR_ABBR = { N: "north", NNE: "north-northeast", NE: "northeast", ENE: "east-northeast", E: "east",
+        ESE: "east-southeast", SE: "southeast", SSE: "south-southeast", S: "south", SSW: "south-southwest",
+        SW: "southwest", WSW: "west-southwest", W: "west", WNW: "west-northwest", NW: "northwest", NNW: "north-northwest" };
+    const DIR_TOKEN = "NNE|NNW|ENE|ESE|SSE|SSW|WSW|WNW|NE|NW|SE|SW|N|E|S|W";
+
+    function expandForecastAbbreviations(text) {
+        // the words go in the text's own case: lowercase ones would tip an all-caps product into isMixedCase
+        const upper = text === text.toUpperCase();
+        const say = (word) => (upper ? word.toUpperCase() : word);
+        text = text.replace(/\b(\d+)\s*MPH\b/gi, (m0, n) => `${n} ${say("miles per hour")}`);
+        // "8 NM NORTHEAST OF MICHIGAN CITY": nautical miles (New Mexico never follows a number)
+        text = text.replace(/\b(\d+)\s*NM\b/gi, (m0, n) => `${n} ${say(n === "1" ? "nautical mile" : "nautical miles")}`);
+        // SAT / SUN are words too ("A MIX OF SUN AND CLOUDS"), so they need a time word around them
+        text = text.replace(/\b(MON|TUES?|WED|THU(?:RS?)?|FRI)\b/g, (m) => say(DAY_ABBR[m]));
+        text = text.replace(/\b(SAT|SUN)\b(?= (?:NIGHT|MORNING|AFTERNOON|EVENING|THROUGH|THRU)\b|\.\.\.)/g, (m) => say(DAY_ABBR[m]));
+        text = text.replace(/(^|\b(?:THROUGH|THRU|BY|ON|EARLY|LATE|UNTIL|INTO|TONIGHT AND|TODAY AND|THEN) )(SAT|SUN)\b/g,
+            (m0, before, day) => before + say(DAY_ABBR[day]));
+        text = text.replace(new RegExp(`\\b(${DIR_TOKEN})\\b(?= (?:WINDS?|AT \\d|AROUND \\d|\\d+(?: TO \\d+)? (?:KT|KNOTS|MPH)|OF|ACROSS|INTO|THROUGH|GULF|WATERS|PORTION|PORTIONS|SWELLS?|(?:TO|AND|OR) (?:${DIR_TOKEN})\\b))`, "g"),
+            (m) => say(DIR_ABBR[m]));
+        text = text.replace(new RegExp(`\\b((?:FROM|TO|TOWARD) THE|MOVING|MOVE|MOVES|DRIFTING|BECOMING|VEERING|BACKING|SHIFTING|TURNING|WINDS?) (${DIR_TOKEN})\\b`, "g"),
+            (m0, before, dir) => `${before} ${say(DIR_ABBR[dir])}`);
+        text = text.replace(/\b(\d{1,3})([NS]) (\d{1,3})([EW])\b/g,
+            (m0, lat, ns, lon, ew) => `${lat} ${say(ns === "N" ? "north" : "south")} ${lon} ${say(ew === "E" ? "east" : "west")}`);
+        // not S: "THE 60S TO 70S" is a decade of temperatures
+        text = text.replace(/\b((?:OF|NEAR|AND|BETWEEN|TO|FROM) )(\d{1,3})([NEW])\b/g,
+            (m0, before, deg, c) => `${before}${deg} ${say({ N: "north", E: "east", W: "west" }[c])}`);
+        text = text.replace(/\b(\d+)\s*KTS?\b/gi, (m0, n) => `${n} ${say(n === "1" ? "knot" : "knots")}`);
+        text = text.replace(/\b(\d+(?:\.\d+)?)\s*FT\b/gi, (m0, n) => `${n} ${say(n === "1" ? "foot" : "feet")}`);
+        text = text.replace(/\bTSTMS\b/gi, say("thunderstorms")).replace(/\bTSTM\b/gi, say("thunderstorm"));
+        text = text.replace(/\bVSBY\b/gi, say("visibility")).replace(/\bPRES\b/g, say("pressure"));
+        return text;
+    }
+
     function normalizeNarrative(text, entities) {
         text = collapseSpaces(text);
+        // before the zone-state names: "WILL MOVE NE AND INLAND" was "move, Nebraska and inland"
+        text = expandForecastAbbreviations(text);
         if (text.toUpperCase() === text) text = text.replace(ZONE_STATE_RE, (m, name, st) => `${name}, ${ZONE_STATES[st]}`);
         if (text.toUpperCase() === text) addFeatureEntities(text, entities);
         addListEntities(text, entities);
         text = text.replace(/^\.(?=[A-Z])/, "");
         text = text.replace(/\.\.\.\s*$/, "");
-        text = text.replace(/\b(near|include|includes|including|of)\s*\.\.\./gi, "$1 ");
+        if (isMixedCase(text)) {
+            text = text.replace(/\b([A-Z]{2,}(?:[ \/\-][A-Z]{2,})*)\.\.\.\s*([A-Z])(?=[a-z])/g,
+                (m0, label, c) => `${label.toLowerCase()}...${c.toLowerCase()}`);
+        }
+        text = text.replace(/\b(near|include|includes|including|of|from|between|affected|for|the|at|to|in|on)\s*\.\.\./gi, "$1 ");
+        text = text.replace(/\b[Aa]t (\d{2})(\d{2})(?= [a-z])/g, (m0, hh, mm) => (+hh < 24 && +mm < 60
+            ? `at ${expandTimeString(`${+hh % 12 || 12}${mm} ${+hh < 12 ? "AM" : "PM"}`)}` : m0));
         text = text.replace(/\.\.\./g, ", ");
         text = text.replace(/\s*,\s*/g, ", ");
         text = text.replace(/\s+\.\s*/g, ". ");
-        text = text.replace(/\b(\d+)\s*MPH\b/gi, "$1 miles per hour");
-        // "8 NM NORTHEAST OF MICHIGAN CITY": nautical miles (New Mexico never follows a number)
-        text = text.replace(/\b(\d+)\s*NM\b/g, "$1 nautical miles");
         text = text.replace(/\bNWS\b/gi, "National Weather Service");
         text = sentenceCaseBasic(text);
         text = expandInlineTimes(text);
@@ -496,7 +566,10 @@
         const text = raw
             .replace(/\r\n/g, "\n")
             .replace(/\r/g, "\n")
-            .replace(/^\uFEFF/, "");
+            .replace(/^\uFEFF/, "")
+            .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
+            .replace(/\*\*/g, "")
+            .replace(/([A-Z])_(?=[A-Z])/g, "$1 ");
         const lines = text.split("\n").map((l) => l.replace(/\s+$/, ""));
 
         let start = 0;
@@ -504,8 +577,8 @@
             const stripped = lines[i].trim();
             if (
                 /^(BULLETIN\s*-|URGENT\s*-|WATCH COUNTY NOTIFICATION)/i.test(stripped) ||
-                isProductLine(stripped) ||
-                stripped.startsWith("THE NATIONAL WEATHER SERVICE")
+                isProductTitleAt(lines, i) ||
+                /^THE NATIONAL WEATHER SERVICE\b/i.test(stripped)
             ) {
                 start = i;
                 break;
@@ -517,6 +590,7 @@
         let inUgcBlock = false;
         let inZoneCities = false;
         let sawIssuedTime = false;
+        let sawUgc = false;
         let prevWasWmo = false;
         // after "&&" only a watch statement is read ("A TORNADO WATCH REMAINS IN EFFECT UNTIL ..."): 20 of 24 SVR /
         // TOR / SVS takes whose product carried one
@@ -526,8 +600,33 @@
             if (para.length && /\bWATCH (?:REMAINS|IS) IN EFFECT\b/.test(para.join(" "))) out.push("", ...para);
             para = [];
         };
-        for (const line of trimmed) {
+        out.areaNames = [];
+        const keepAreaNames = (text) => {
+            for (const part of text.trim().slice(0, -1).split("-")) {
+                const name = part.trim().replace(/\s+[A-Z]{2}$/, "");
+                if (name) out.areaNames.push(name);
+            }
+        };
+        let areaCarry = "";
+        // a fire weather table under an indented "TODAY  TONIGHT  THU" row: CRS read only the synopsis (RAH FWF 2011-2013)
+        let inPeriodTable = false;
+        let periodRows = 0;
+        const PERIOD_CELL = /^(?:TODAY|TONIGHT|THIS AFTERNOON|REST OF TODAY|(?:MON|TUE|WED|THU|FRI|SAT|SUN)[A-Z]*(?: NIGHT)?|DAY \d+)$/i;
+        for (let idx = 0; idx < trimmed.length; idx++) {
+            const line = trimmed[idx];
             const stripped = line.trim();
+            if (inPeriodTable) {
+                if (stripped === "$$" || !stripped && periodRows) inPeriodTable = false;
+                else {
+                    if (stripped) periodRows++;
+                    continue;
+                }
+            }
+            if (/^\s{6,}\S/.test(line) && stripped.split(/\s{2,}/).length >= 2 && stripped.split(/\s{2,}/).every((c) => PERIOD_CELL.test(c))) {
+                inPeriodTable = true;
+                periodRows = 0;
+                continue;
+            }
             if (afterAmp) {
                 if (stripped === "$$" || /^(LAT\.\.\.LON|TIME\.\.\.MOT\.\.\.LOC)/.test(stripped)) break;
                 if (!stripped || stripped === "&&") flushWatch();
@@ -535,11 +634,15 @@
                 continue;
             }
             if (stripped === "&&") {
+                const rest = trimmed.slice(idx + 1).map((l) => l.trim());
+                const ugcAt = rest.findIndex((l) => isUgcLine(l));
+                const endAt = rest.indexOf("$$");
+                if (!sawUgc && ugcAt >= 0 && (endAt < 0 || ugcAt < endAt)) continue;
                 afterAmp = true;
                 continue;
             }
             // segment header of a zone product: "INCLUDING THE CITIES OF...A...B" up to the issue time line
-            if (inUgcBlock && /^INCLUDING THE CITIES OF\b/.test(stripped)) {
+            if (inUgcBlock && /^INCLUDING THE CIT(?:Y|IES) OF\b/i.test(stripped)) {
                 inZoneCities = true;
                 continue;
             }
@@ -556,6 +659,7 @@
             if (/^[A-Z]{2,}(?:\/[A-Z]{2,})+$/.test(stripped)) break;
 
             if (stripped) {
+                if (/^\d{3}$/.test(stripped) && isWmoHeaderLine((trimmed[idx + 1] || "").trim())) continue;
                 if (isWmoHeaderLine(stripped)) {
                     prevWasWmo = true;
                     continue;
@@ -568,9 +672,28 @@
 
                 if (isUgcLine(stripped) || isVtecLine(stripped)) {
                     inUgcBlock = true;
+                    sawUgc = true;
                     continue;
                 }
-                if (inUgcBlock && isAreaNameListLine(stripped)) continue;
+                if (/^:/.test(stripped) || /^[-=_:*\s]+$/.test(stripped)) continue;
+                if (/^\.B[RD]?\b/i.test(stripped)) {
+                    const endAt = trimmed.findIndex((l, at) => at > idx && /^\.END\b/i.test(l.trim()));
+                    if (endAt > idx) idx = endAt;
+                    continue;
+                }
+                if (/^(?:TO|FROM|SUBJ)\s+-\s/i.test(stripped) || /^REMARKS\.\.\.\s*NONE\.?$/i.test(stripped)) continue;
+                if ((stripped.match(/\S\s{2,}(?=\S)/g) || []).length >= 3 && !isColumnLine(stripped)) continue;
+                if (inUgcBlock && isAreaNameListLine(areaCarry + stripped)) {
+                    keepAreaNames(areaCarry + stripped);
+                    areaCarry = "";
+                    continue;
+                }
+                const next = (trimmed[idx + 1] || "").trim();
+                if (inUgcBlock && next && isAreaNameListLine(`${areaCarry}${stripped} ${next}`)) {
+                    areaCarry += `${stripped} `;
+                    continue;
+                }
+                areaCarry = "";
                 if (isHeaderTime(stripped)) {
                     if (sawIssuedTime) continue;
                     sawIssuedTime = true;
@@ -592,14 +715,18 @@
             header.broadcast = lines[i].trim();
             i++;
         }
-        if (i < lines.length && isProductLine(lines[i].trim())) {
+        if (i < lines.length && isProductTitleAt(lines, i)) {
             header.product = lines[i].trim();
             i++;
         }
         // issuing office lines ("NATIONAL WEATHER SERVICE ...", "... EMERGENCY MANAGEMENT AGENCY ...",
         // "RELAYED BY ...") up to and including the issue time
         const timeAt = lines.slice(i, i + 5).findIndex((l) => isHeaderTime(l));
-        if (timeAt >= 0 && lines.slice(i, i + timeAt).every((l) => l.trim() && l.trim() === l.trim().toUpperCase())) {
+        const officeBlock = timeAt >= 0 ? lines.slice(i, i + timeAt) : [];
+        if (timeAt >= 0 && officeBlock.every((l) => l.trim()) && (
+            officeBlock.every((l) => l.trim() === l.trim().toUpperCase()) ||
+            officeBlock.some((l) => isOfficeLine(l))
+        )) {
             header.office = lines.slice(i, i + timeAt).map((l) => l.trim()).join(" ");
             header.issued_at = lines[i + timeAt].trim();
             i += timeAt + 1;
@@ -625,6 +752,7 @@
             i++;
 
             if (!stripped) {
+                if (current && current.kind === "bullet" && /\b(?:FOR|FROM|INCLUDING|OF)\s*\.\.\.$/i.test(current.lines[current.lines.length - 1])) continue;
                 if (current) {
                     segments.push(current);
                     current = null;
@@ -635,6 +763,12 @@
             if (stripped.startsWith("* ")) {
                 if (current) segments.push(current);
                 current = { kind: "bullet", lines: [stripped.slice(2)] };
+                continue;
+            }
+
+            if (/^- \S/.test(stripped)) {
+                if (current) segments.push(current);
+                current = { kind: "para", lines: [stripped.slice(2)] };
                 continue;
             }
 
@@ -771,6 +905,19 @@
         const [header, segments] = parseSegments(lines);
 
         const entities = new Set(PROPER_ALWAYS);
+        for (const name of lines.areaNames || []) entities.add(titleish(name));
+        const followup = /\b(?:SEVERE WEATHER|FLASH FLOOD|MARINE WEATHER|FLOOD) STATEMENT\b/i.test(header.product || "");
+        const readHeadline = (h) => followup || /\bEMERGENCY\b/i.test(h)
+            || /\b(?:EXPIRED?|CANCELL?ED|NO LONGER IN EFFECT)\b/i.test(h)
+            || /^THE NATIONAL WEATHER SERVICE\b.*\bHAS (?:ISSUED|EXTENDED|CONTINUED)\b/i.test(h);
+        const headlineSentences = (block) => block.trim()
+            .split(/\.\.\.\s+(?=\.\.\.)/)
+            .map((h) => h.replace(/^\.+|\.+$/g, "").trim().replace(/\s+(?:for|in|at|of|from)$/i, ""))
+            .filter((h) => h && readHeadline(h))
+            .map((h) => {
+                const s = normalizeNarrative(h, entities);
+                return /[.!?]$/.test(s) ? s : `${s}.`;
+            });
         // the issuing office's city ("NATIONAL WEATHER SERVICE LINCOLN IL", "... TAMPA BAY AREA - RUSKIN FL")
         const om = (header.office || "").match(/NATIONAL WEATHER SERVICE\s+(.+?)(?:\s+[A-Z]{2})?$/i);
         if (om) {
@@ -888,13 +1035,13 @@
 
                 bm = full.match(/^UNTIL\s+(.+)$/i);
                 if (bm) {
-                    until = expandTimeString(bm[1].replace(/\.\.\./g, " "));
+                    until = expandTimeString(bm[1].replace(/\.\.\./g, " ").replace(/\s*\/[^/]*\/?\s*$/, ""));
                     continue;
                 }
 
                 // watches: "* FLASH FLOOD WATCH FOR PORTIONS OF ..." is the object of "...HAS ISSUED A" (CRS reads
                 // the two as one sentence); left alone it became "has issued a." plus a stray sentence
-                bm = full.match(/^(?!THIS\b)((?:[A-Z\-]+ ){0,3}(?:WATCH|WARNING|ADVISORY))\s+FOR\s+(?!\.\.\.)(.+)$/i);
+                bm = full.match(/^(?!THIS\b)((?:[A-Z\-]+ ){0,3}(?:WATCH|WARNING|ADVISORY))\s+(?!FOR\s*\.\.\.)(?:FOR\s+|OUT TO\s+|IN EFFECT\s+)(.+)$/i);
                 if (bm && introCity && introAction && !warningFor && !leadBullet) {
                     if (!product) product = titleish(bm[1]);
                     const s = normalizeNarrative(full, entities).replace(/[.\s]+$/, "");
@@ -1004,7 +1151,10 @@
                     continue;
                 }
                 // one or more "...HEADLINE..." lines, alone or ahead of the paragraph's first sentence
-                if (/^\.\.\..+\.\.\.$/.test(text.trim())) continue;
+                if (/^\.\.\..+\.\.\.$/.test(text.trim())) {
+                    output.push(...headlineSentences(text));
+                    continue;
+                }
                 // "OTHER LOCATIONS IMPACTED BY THIS SEVERE THUNDERSTORM INCLUDE LODA...WELLINGTON...THAWVILLE AND
                 // CRESCENT CITY."
                 let om2 = text.match(/^(OTHER LOCATIONS IMPACTED BY [A-Z ]+? INCLUDES?)\s+(.+?)\.?$/);
@@ -1042,13 +1192,14 @@
                     lead = lead.slice(hm[0].length);
                 }
                 if (lead !== text.trim()) {
+                    output.push(...headlineSentences(text.trim().slice(0, text.trim().length - lead.length)));
                     let sentence = normalizeNarrative(lead, entities);
                     if (!/[.!?]$/.test(sentence)) sentence += ".";
                     output.push(sentence);
                     continue;
                 }
                 // WCN county columns: "FREMONT     MILLS     MONTGOMERY"
-                if (segment.lines.every(isColumnLine) && segment.lines.some((l) => l.trim().split(/\s{2,}/).length >= 3)) {
+                if (segment.lines.every(isColumnLine) && segment.lines.some((l) => l.trim().split(/\s{2,}/).length >= 3 || /\S {4,}\S/.test(l.trim()))) {
                     const items = segment.lines
                         .flatMap((l) => l.trim().split(/\s{2,}/))
                         .filter(Boolean)
@@ -1067,12 +1218,13 @@
         // (MLB 2.1.5: 400 ms before "until", a sentence break; 14 of 19 off-air takes put "until" after the cities)
         const firstUntil = citiesLine ? null : until;
         if (citiesLine && until) citiesLine += ` Until ${until}.`;
+        const actionBefore = (next) => (introAction === "issued a" && /^[AEIOU]/i.test(next) ? "issued an" : introAction);
         if (introCity && introAction && product && warningFor) {
-            let first = `The National Weather Service in ${introCity} has ${introAction} ${product} for ${warningFor}`;
+            let first = `The National Weather Service in ${introCity} has ${actionBefore(product)} ${product} for ${warningFor}`;
             if (firstUntil) first += ` until ${firstUntil}`;
             output.unshift(first + ".");
         } else if (introCity && introAction && leadBullet) {
-            output.unshift(`The National Weather Service in ${introCity} has ${introAction} ${leadBullet}` +
+            output.unshift(`The National Weather Service in ${introCity} has ${actionBefore(leadBullet)} ${leadBullet}` +
                 (firstUntil ? ` until ${firstUntil}.` : "."));
         } else if (introCity && introAction) {
             let first = `The National Weather Service in ${introCity} has ${introAction}`;
@@ -1117,6 +1269,17 @@
             }
         }
         let text = output.join(" ").replace(/\s+/g, " ").replace(/\.(?:\s*\.)+/g, ".").trim();
+        text = text.replace(/:\s*([.,])/g, "$1").replace(/,\s*\./g, ".");
+        const seenSentences = new Set();
+        text = text.split(/(?<=[.!?])\s+/).filter((s) => {
+            const key = s.toLowerCase();
+            if (key.length < 40) return true;
+            if (seenSentences.has(key)) return false;
+            seenSentences.add(key);
+            return true;
+        }).join(" ");
+        text = text.replace(new RegExp(`\\b(noon|midnight) (${Object.keys(TZ_MAP).map(escapeRegExp).join("|")})\\b`, "gi"),
+            (m0, when, zone) => (options.timeZone === true ? `${when} ${TZ_MAP[zone.toUpperCase()] || zone}` : when));
         // "DRIZZLE....FREEZING DRIZZLE": a four-dot ellipsis left "drizzle,. Freezing"
         text = text.replace(/,\.\s+([A-Z])(?=[a-z])/g, (m0, c) => `, ${c.toLowerCase()}`);
         // "MILWAUKEE/SULLIVAN": 2.1.5 read the two names, no "slash" (KXI41 CDW 2011)

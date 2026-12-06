@@ -67,6 +67,48 @@ fn band_color(image: &RgbImage) -> Rgb {
     img::px(image, 5, 335)
 }
 
+/// #176: custom text with no event picked (how the apps asked for the screen before they
+/// offered the pickers) leaves the event lines empty; the text only scrolls in the band.
+const CUSTOM_NO_EVENT_JS: &str = r#"
+const done = arguments[arguments.length - 1];
+const text = arguments[0];
+(async () => {
+    try {
+        const deadline = Date.now() + 30000;
+        while (Date.now() < deadline && document.getElementById('easyplusEventCode').options.length < 10) {
+            await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        document.getElementById('crawlMode').value = 'custom';
+        document.getElementById('crawlMode').dispatchEvent(new Event('change', { bubbles: true }));
+        document.getElementById('crawlText').value = text;
+        document.getElementById('crawlText').dispatchEvent(new Event('input', { bubbles: true }));
+        document.getElementById('easyplusEventCode').value = '';
+        document.getElementById('crawlStylePreset').value = 'psc_902';
+        document.getElementById('applyCrawlStylePreset').click();
+        let lastSrc = null;
+        let steady = 0;
+        while (Date.now() < deadline) {
+            let saved = null;
+            try { saved = JSON.parse(localStorage.getItem('eas-tools-crawl-settings')); } catch (error) { }
+            const gen = window.crawlGenerator;
+            const bg = gen && gen.bgImage;
+            const ready = saved && saved.text === text && saved.crawlBackgroundPremade === 'trilithic:psc_902'
+                && bg && bg.naturalWidth === 640 && gen.fontFamily === 'Texscan PSC-902';
+            steady = ready && bg.src === lastSrc ? steady + 1 : 0;
+            if (steady >= 3) {
+                done({ ok: true, src: bg.src, picked: document.getElementById('easyplusEventCode').value });
+                return;
+            }
+            lastSrc = ready ? bg.src : null;
+            await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+        done({ ok: false, error: 'the PSC-902 background never appeared' });
+    } catch (error) {
+        done({ ok: false, error: String(error) });
+    }
+})();
+"#;
+
 const FRAME_JS: &str = r#"
 const gen = window.crawlGenerator;
 for (let i = 0; i < 150; i++) gen.getNextFrame();
@@ -169,6 +211,23 @@ pub fn cases() -> Vec<Case> {
                         "two event lines sit on the band like the WDBJ capture: {white:?}"
                     );
                 }
+                Ok(())
+            },
+        ),
+        case(
+            "custom_text_is_never_drawn_as_the_event_name",
+            |tab| async move {
+                open_tool(&tab, "crawl").await?;
+                let text = "THIS IS A TEST OF THE CUSTOM CRAWL TEXT THAT SCROLLS IN THE BAND.";
+                let result: Value = tab.js_async(CUSTOM_NO_EVENT_JS, json!([text])).await?;
+                ensure!(result["ok"] == true, "{result}");
+                ensure!(result["picked"] == "", "an event was picked: {result}");
+                let image = img::decode_data_url(result["src"].as_str().unwrap_or_default())?;
+                let white = img::color_rows(&image, WHITE, 10);
+                ensure!(
+                    white.len() == 1 && (white[0] - 112.0).abs() <= 3.0,
+                    "only the heading belongs above the band, the crawl text was drawn as event lines: {white:?}"
+                );
                 Ok(())
             },
         ),

@@ -757,6 +757,14 @@ textarea:disabled {
     width: 10vw;
 }
 
+.ss-combo.tts-voice-combo {
+    width: 32rem;
+}
+
+.tts-spfy-variants {
+    margin: 6px 0;
+}
+
 .loc-search {
     position: relative;
     display: inline-block;
@@ -1773,6 +1781,7 @@ textarea:disabled {
     }
 
     .ss-combo.encoder-loc-combo,
+    .ss-combo.tts-voice-combo,
     .loc-search {
         width: 70vw;
     }
@@ -3246,6 +3255,73 @@ html.eas-pane #announcement-toast {
 
 .splice-checks {
     gap: 4px 16px;
+}
+
+.splice-effect-settings {
+    grid-column: 1 / -1;
+}
+
+.splice-effect-grid {
+    display: grid;
+    grid-template-columns: minmax(6em, 12em) minmax(6em, 1fr) 7em minmax(3em, max-content);
+    align-items: center;
+    gap: 6px 10px;
+}
+
+.splice-effect-grid label {
+    margin: 0;
+}
+
+.splice-effect-grid input[type="range"] {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+}
+
+.splice-effect-grid input[type="number"],
+.splice-effect-grid input[type="text"],
+.splice-effect-grid select {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.splice-effect-wide {
+    grid-column: 2 / -1;
+}
+
+.splice-effect-note {
+    grid-column: 1 / -1;
+    margin: 0;
+}
+
+.splice-effect-value {
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.splice-effect-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.splice-effect-actions .status-line {
+    margin-right: auto;
+}
+
+@container (max-width: 460px) {
+    .splice-effect-grid {
+        grid-template-columns: minmax(0, 1fr) 6.5em minmax(2.5em, max-content);
+        grid-auto-flow: row dense;
+        gap: 4px 8px;
+    }
+
+    .splice-effect-grid input[type="range"] {
+        grid-column: 1 / -1;
+    }
 }
 
 .splice-output {

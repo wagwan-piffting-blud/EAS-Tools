@@ -113,6 +113,31 @@
     color: var(--ss-muted, #9a9a9a);
 }
 
+.ss-combo__tier {
+    display: block;
+    margin-top: 4px;
+    padding: 8px 12px 4px;
+    border-bottom: 1px solid var(--ss-border, #303030);
+    font-family: var(--ss-font, inherit);
+    font-size: 0.85rem;
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ss-accent, #ff7800);
+}
+
+.ss-combo__tier:first-child {
+    margin-top: 0;
+}
+
+.ss-combo__group--tiered .ss-combo__group-label {
+    padding-left: 20px;
+}
+
+.ss-combo__group--tiered .ss-combo__opt {
+    padding-left: 28px;
+}
+
 .ss-combo__opt {
     position: relative;
     padding: 6px 28px 6px 12px;

@@ -5,8 +5,8 @@
         "type": "wfo",
         "id": "OTX"
     },
-    "rev": 2,
-    "updatedAt": "2026-11-01",
+    "rev": 4,
+    "updatedAt": "2026-11-17",
     "voices": [
         "paul"
     ],
@@ -31,6 +31,10 @@
         {
             "id": "office-speeds",
             "title": "NWS office speeds sheet (NWR Reference community)"
+        },
+        {
+            "id": "community",
+            "title": "EAS Tools community submissions"
         }
     ],
     "prosody": {
@@ -60,42 +64,90 @@
         {
             "id": "chelan",
             "match": "Chelan",
+            "caseSensitive": false,
             "replace": {
-                "kind": "phoneme",
-                "ph": "SH AH L AE N"
+                "kind": "respell",
+                "text": "Shuh-lan"
             },
             "sources": [
                 {
-                    "source": "nwr-discord",
-                    "message": "1509876017446260867"
+                    "source": "community",
+                    "submission": "sub_9b8ab8c52f9d6585"
                 }
             ]
         },
         {
             "id": "kootenai",
             "match": "Kootenai",
+            "caseSensitive": false,
             "replace": {
-                "kind": "phoneme",
-                "ph": "K UW1 T N IY1"
+                "kind": "respell",
+                "text": "Koot-knee"
             },
             "sources": [
                 {
-                    "source": "nwr-discord",
-                    "message": "1509876704225525770"
+                    "source": "community",
+                    "submission": "sub_9b8ab8c52f9d6585"
+                }
+            ]
+        },
+        {
+            "id": "okanogan",
+            "match": "Okanogan",
+            "caseSensitive": false,
+            "replace": {
+                "kind": "respell",
+                "text": "Oak-uh-nog-in"
+            },
+            "sources": [
+                {
+                    "source": "community",
+                    "submission": "sub_b6fadb3eac180603"
+                }
+            ]
+        },
+        {
+            "id": "pend-oreille",
+            "match": "Pend Oreille",
+            "caseSensitive": false,
+            "replace": {
+                "kind": "respell",
+                "text": "Ponder-ray"
+            },
+            "sources": [
+                {
+                    "source": "community",
+                    "submission": "sub_b6fadb3eac180603"
+                }
+            ]
+        },
+        {
+            "id": "shoshone",
+            "match": "Shoshone",
+            "caseSensitive": false,
+            "replace": {
+                "kind": "respell",
+                "text": "Show-shown"
+            },
+            "sources": [
+                {
+                    "source": "community",
+                    "submission": "sub_b6fadb3eac180603"
                 }
             ]
         },
         {
             "id": "spokane",
             "match": "Spokane",
+            "caseSensitive": false,
             "replace": {
-                "kind": "phoneme",
-                "ph": "S P OW K AE1 N"
+                "kind": "respell",
+                "text": "Spo-can"
             },
             "sources": [
                 {
-                    "source": "tmyk",
-                    "page": 12
+                    "source": "community",
+                    "submission": "sub_9b8ab8c52f9d6585"
                 }
             ]
         }

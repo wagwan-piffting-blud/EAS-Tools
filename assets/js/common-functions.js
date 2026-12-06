@@ -1,5 +1,6 @@
 import { isEligibleVoice, normalizeMarkupTags, planRemoteSpeech } from './nwr-pronunciation.js';
 import { createPronunciationRepository, readPersonal, readSelection } from './nwr-pronunciation-store.js';
+import { spfyVoiceVariants } from './spfy-voices.js';
 
 export async function saveFile(filename, content, mime, opts = {}) {
     const blob = (content instanceof Blob) ? content : new Blob([content], { type: mime });
@@ -1543,16 +1544,38 @@ function spfyLanguageLabel(lang) {
     return tag;
 }
 
-function spfyVoiceOptionLabel(voice) {
+// `variant` is one of spfyVoiceVariants(voice): the voice's 16 kHz bank and/or
+// its Speechify 2 selection model ("CRS Mode" to users), each a separate entry
+// and download.
+function spfyVoiceOptionLabel(voice, variant = null) {
     const language = spfyLanguageLabel(voice.lang);
-    const rate = Number(voice.sampleRate) > 0 ? Math.round(Number(voice.sampleRate) / 1000) + 'kHz' : '8kHz';
-    const megabytes = Number(voice.totalBytes) > 0 ? Math.round(Number(voice.totalBytes) / (1024 * 1024)) : 0;
+    const plain = !variant || (variant.khz === 8 && !variant.s2m);
+    const bytes = plain ? Number(voice.totalBytes) : Number(variant.totalBytes);
+    const megabytes = bytes > 0 ? Math.round(bytes / (1024 * 1024)) : 0;
+
+    let rate = Number(voice.sampleRate) > 0 ? Math.round(Number(voice.sampleRate) / 1000) + 'kHz' : '8kHz';
+    if (variant && variant.khz === 16) rate = '16kHz';
 
     let label = '[Speechify] WebAssembly (local) Speechify ' + (voice.display || voice.id) + ' - ';
     if (language) label += language + ', ';
     label += rate;
+    if (variant && variant.s2m) label += ', CRS Mode';
     if (megabytes) label += ' (~' + megabytes + ' MB one-time download)';
     return label;
+}
+
+function spfyVoiceShortName(voice, variant = null) {
+    const language = spfyLanguageLabel(voice.lang);
+    const plain = !variant || (variant.khz === 8 && !variant.s2m);
+    const bytes = plain ? Number(voice.totalBytes) : Number(variant.totalBytes);
+    const megabytes = bytes > 0 ? Math.round(bytes / (1024 * 1024)) : 0;
+    const parts = [voice.display || voice.id];
+    if (language) parts.push(language);
+    let name = parts.join(' - ');
+    if (variant && variant.khz === 16) name += ', 16 kHz';
+    if (variant && variant.s2m) name += ', CRS mode';
+    if (megabytes) name += ' (~' + megabytes + ' MB one-time download)';
+    return name;
 }
 
 let __spfyManifestPromise = null;
@@ -1613,11 +1636,21 @@ export async function populateSpfyVoiceList(config = {}) {
     const fragment = document.createDocumentFragment();
     for (const voice of manifest.voices) {
         if (!voice || !voice.id) continue;
-        const option = document.createElement('option');
-        option.value = 'spfy:' + voice.id;
-        option.dataset.spfyVoice = voice.id;
-        option.textContent = spfyVoiceOptionLabel(voice);
-        fragment.appendChild(option);
+        let base = null;
+        for (const variant of spfyVoiceVariants(voice)) {
+            const option = document.createElement('option');
+            option.value = 'spfy:' + variant.value;
+            option.dataset.spfyVoice = variant.value;
+            option.textContent = spfyVoiceOptionLabel(voice, variant);
+            option.dataset.name = spfyVoiceShortName(voice, variant);
+            if (base) {
+                option.hidden = true;
+                option.dataset.variantOf = base;
+            } else {
+                base = option.value;
+            }
+            fragment.appendChild(option);
+        }
     }
 
     if (slot && slot.parentNode) {

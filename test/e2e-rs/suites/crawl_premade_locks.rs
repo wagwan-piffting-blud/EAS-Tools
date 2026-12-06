@@ -23,13 +23,14 @@ const SIZE_AND_ORIGIN: &[&str] = &[
 ];
 const ORIGIN: &[&str] = &["crawlTopLeftPixelX", "crawlTopLeftPixelY"];
 
-const EXPECTED_LOCKS: [(&str, &[&str]); 12] = [
+const EXPECTED_LOCKS: [(&str, &[&str]); 13] = [
     ("atari:atari_800xl", SIZE_AND_ORIGIN),
     ("dasdec:dasdec", SIZE_AND_ORIGIN),
     ("dasdec:dasdec_black", SIZE_AND_ORIGIN),
     ("dasdec:dasdec_blue", SIZE_AND_ORIGIN),
     ("easyplus:easyplus", ORIGIN),
     ("easyplus:easyplus_gray", ORIGIN),
+    ("easyplus:easyplus_green", SIZE_AND_ORIGIN),
     ("gorman:eas_1cg", SIZE_AND_ORIGIN),
     ("image:assets/screens/directv.jpg", SIZE_AND_ORIGIN),
     ("image:assets/screens/xfinity.png", SIZE_AND_ORIGIN),

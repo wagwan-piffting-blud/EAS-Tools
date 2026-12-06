@@ -381,6 +381,13 @@
                             <option value="espeak:es-419">[eSpeak] eSpeak NG (local) - Spanish (Latin America)</option>
                             <option value="espeak:fr">[eSpeak] eSpeak NG (local) - French</option>
                         </select>
+                        <div id="ttsSpfyVariants" class="tts-spfy-variants" hidden>
+                            <input type="checkbox" id="ttsSpfy16k" aria-describedby="ttsSpfyVariantsNote">
+                            <label for="ttsSpfy16k">16 kHz audio</label>
+                            <input type="checkbox" id="ttsSpfyS2m" aria-describedby="ttsSpfyVariantsNote">
+                            <label for="ttsSpfyS2m">CRS mode (Speechify 2 unit selection)</label>
+                            <span id="ttsSpfyVariantsNote" class="inline-note">Only some Speechify voices have these; a box is greyed out when the voice does not. Each one downloads its extra files the first time you use it.</span>
+                        </div>
                         <br>
                         <label for="ttsMatchEndec">Pick a matching voice when the ENDEC or originator changes:</label>
                         <input type="checkbox" id="ttsMatchEndec" name="ttsMatchEndec" aria-describedby="ttsMatchEndecHint">
@@ -747,22 +754,6 @@
                             <option value="cover">Fill (crop the edges)</option>
                         </select>
                         <br>
-                        <label for="crawlVideoBarPosition">Crawl Bar Position:</label>
-                        <select id="crawlVideoBarPosition">
-                            <option value="top" selected>Top</option>
-                            <option value="bottom">Bottom</option>
-                            <option value="custom">Custom</option>
-                        </select>
-                        <br>
-                        <label for="crawlVideoBarY">Crawl Bar Distance From Top (pixels, Custom only):</label>
-                        <input type="number" id="crawlVideoBarY" min="0" max="2160" value="0" disabled>
-                        <br>
-                        <label for="crawlVideoBarHeight">Crawl Bar Height (pixels, 0 fits the text):</label>
-                        <input type="number" id="crawlVideoBarHeight" min="0" max="2160" value="0">
-                        <br>
-                        <label for="crawlVideoBarOpacity">Crawl Bar Opacity (percentage, 0-100):</label>
-                        <input type="number" id="crawlVideoBarOpacity" min="0" max="100" value="100">
-                        <br>
                         <label for="crawlVideoStart">Video Start (seconds, blank for the beginning):</label>
                         <input type="number" id="crawlVideoStart" min="0" step="0.1" placeholder="0" aria-describedby="crawlBackgroundVideoNote">
                         <br>
@@ -771,7 +762,38 @@
                         <br>
                         <label for="crawlVideoStopAtEnd">Stop the export at the end of the video clip:</label>
                         <input type="checkbox" id="crawlVideoStopAtEnd">
-                        <p id="crawlBackgroundVideoNote" class="inline-note">The crawl runs in a bar over the video, colored with the Background Color above. Choosing a video sizes the crawl to the video; you can change the size afterwards. The video plays muted and loops between the start and end times while the crawl runs, and exports loop it for the length of the crawl, or stop at the end of the clip when that box is checked. MP4 (H.264) and WebM work in most browsers, and an animated GIF is turned into a video when you choose it.</p>
+                        <p id="crawlBackgroundVideoNote" class="inline-note">The crawl runs in the crawl bar below, over the video. Choosing a video sizes the crawl to the video; you can change the size afterwards. The video plays muted and loops between the start and end times while the crawl runs, and exports loop it for the length of the crawl, or stop at the end of the clip when that box is checked. MP4 (H.264) and WebM work in most browsers, and an animated GIF is turned into a video when you choose it.</p>
+                    </div>
+                    <div id="crawlBarSettings" style="display: none;">
+                        <div id="crawlImageBarRow">
+                            <br>
+                            <label for="crawlImageBar">Draw a crawl bar over the image:</label>
+                            <input type="checkbox" id="crawlImageBar" aria-describedby="crawlBarNote">
+                        </div>
+                        <div id="crawlBarFields">
+                            <br>
+                            <label for="crawlVideoBarPosition">Crawl Bar Position:</label>
+                            <select id="crawlVideoBarPosition" aria-describedby="crawlBarNote">
+                                <option value="top" selected>Top</option>
+                                <option value="safe_top">Top, inside the title-safe area</option>
+                                <option value="bottom">Bottom</option>
+                                <option value="safe_bottom">Bottom, inside the title-safe area</option>
+                                <option value="custom">Custom</option>
+                            </select>
+                            <br>
+                            <label for="crawlVideoBarY">Crawl Bar Distance From Top (pixels, Custom only):</label>
+                            <input type="number" id="crawlVideoBarY" min="0" max="2160" value="0" disabled>
+                            <br>
+                            <label for="crawlVideoBarHeight">Crawl Bar Height (pixels, 0 fits the text):</label>
+                            <input type="number" id="crawlVideoBarHeight" min="0" max="2160" value="0">
+                            <br>
+                            <label for="crawlBarColor">Crawl Bar Color:</label>
+                            <input type="color" id="crawlBarColor" value="#000000">
+                            <br>
+                            <label for="crawlVideoBarOpacity">Crawl Bar Opacity (percentage, 0-100):</label>
+                            <input type="number" id="crawlVideoBarOpacity" min="0" max="100" value="100">
+                        </div>
+                        <p id="crawlBarNote" class="inline-note">The crawl scrolls inside this bar, so the picture behind it stays in view instead of a full alert screen. The title-safe positions keep the bar 10% in from the edges, like the EASyPLUS "scroll only" box. The bar also stops at the Crawl Inset, and the text is cut off where the bar ends. An opacity of 0 leaves the text over the picture with no bar.</p>
                     </div>
                     <div id="crawlBackgroundPremadeDiv" style="display: none;">
                         <br>
@@ -801,6 +823,23 @@
                             <select id="easyplusEventCode">
                                 <!-- will be populated by js -->
                             </select>
+                            <div id="easyplusGreenSettings" style="display: none;">
+                                <br>
+                                <label for="easyplusSpanishEvent">Spanish event name (blank uses the NWS name):</label>
+                                <input type="text" id="easyplusSpanishEvent" maxlength="66" placeholder="Aviso de Tornado">
+                                <br>
+                                <label for="easyplusPreroll">Show the pre-roll screen first:</label>
+                                <input type="checkbox" id="easyplusPreroll" checked>
+                                <br>
+                                <label for="easyplusPrerollSeconds">Pre-roll length (seconds, 0-60):</label>
+                                <input type="number" id="easyplusPrerollSeconds" min="0" max="60" step="0.5" value="9">
+                                <br>
+                                <label for="easyplusPrerollTitle">Pre-roll title:</label>
+                                <input type="text" id="easyplusPrerollTitle" maxlength="84" value="Community Announcement">
+                                <br>
+                                <label for="easyplusPrerollMessage">Pre-roll message:</label>
+                                <input type="text" id="easyplusPrerollMessage" maxlength="84" value="Please standby for the audio portion of this message">
+                            </div>
                         </div>
                     </div>
                     <hr class="shorter-hr">
@@ -894,6 +933,7 @@
                     <option value="vtml">VTML</option>
                     <option value="bal">Balabolka</option>
                     <option value="dt">DECtalk</option>
+                    <option value="spr">Speechify (SPR)</option>
                 </select>
                 <br class="phonemeCrossMode">
                 <label class="phonemeCrossMode" for="phonemeCrossModeFrom">From: </label>
@@ -901,12 +941,14 @@
                     <option value="vtml">VTML</option>
                     <option value="bal">Balabolka</option>
                     <option value="dt">DECtalk</option>
+                    <option value="spr">Speechify (SPR)</option>
                 </select>
                 <label class="phonemeCrossMode" for="phonemeCrossModeTo">To: </label>
                 <select id="phonemeCrossModeTo" name="phonemeCrossModeTo" class="phonemeCrossMode">
                     <option value="vtml">VTML</option>
                     <option value="bal">Balabolka</option>
                     <option value="dt">DECtalk</option>
+                    <option value="spr">Speechify (SPR)</option>
                 </select>
                 <br>
                 <br>
@@ -927,6 +969,9 @@
                 <label for="keepTimeZones">Read time zones ("1 AM Central Daylight Time"): </label>
                 <input type="checkbox" id="keepTimeZones" name="keepTimeZones">
                 <br>
+                <label for="normalizerTtsReady">TTS-ready output (BMH formatting): </label>
+                <input type="checkbox" id="normalizerTtsReady" name="normalizerTtsReady" aria-describedby="normalizerTtsReadyNote">
+                <p id="normalizerTtsReadyNote" class="inline-note">Formats the output the way NOAA Weather Radio's text goes to VT Paul: the NWRWAVES clean-up (ellipses become commas, bullets and parentheses go, "1030 PM" becomes "10:30 PM", "I-35" becomes "Interstate 35", phone numbers are read digit by digit), then the Broadcast Message Handler's own step, which joins the lines and capitalizes every word ("Tornado Warning Until 5:30 Pm"). You can also paste a message file in the BMH input format (the one that starts with ESC a and ends with ESC b); its text is used as it is.</p>
                 <br>
                 <label for="productToNormalize">Enter raw VTEC/AWIPS product text:</label>
                 <br>
