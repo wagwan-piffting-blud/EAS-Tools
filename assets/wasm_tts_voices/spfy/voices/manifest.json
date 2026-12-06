@@ -282,7 +282,7 @@
         }
       ],
       "s2m": {
-        "totalBytes": 189069235,
+        "totalBytes": 189069126,
         "files": [
           {
             "name": "tomnoaa.s215",
@@ -296,8 +296,8 @@
           },
           {
             "name": "tomnoaa.s2r",
-            "bytes": 4243,
-            "sha": "c654c33afeaf3d55",
+            "bytes": 4134,
+            "sha": "0eda2af9fe6e4c54",
             "parts": [
               "tomnoaa.s2r"
             ]

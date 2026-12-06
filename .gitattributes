@@ -5,6 +5,7 @@ assets/wasm_tts_voices/**/*.vdb.part* filter=lfs diff=lfs merge=lfs -text
 assets/wasm_tts_voices/**/*.vin.part* filter=lfs diff=lfs merge=lfs -text
 assets/wasm_tts_voices/**/*.s215 filter=lfs diff=lfs merge=lfs -text
 assets/wasm_tts_voices/**/*.s215.part* filter=lfs diff=lfs merge=lfs -text
+assets/wasm_tts_voices/spfy/voices/** -text
 
 # Generated geographic data. These are megabyte-scale minified single-line JSON, so a
 # textual diff is one unreadable line either way; regenerate with the matching tool in
