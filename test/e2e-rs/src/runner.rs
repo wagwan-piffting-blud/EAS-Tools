@@ -124,13 +124,32 @@ fn container_available() -> Option<bool> {
     if env_flag("EAS_TOOLS_E2E_SKIP_BUILD") {
         return None;
     }
+    Some(true)
+}
 
-    let voice = repo_root().join("assets/wasm_tts_voices/espeak/espeak-ng.eas.data");
-    std::fs::read_to_string(voice)
-        .map(|contents| !contents.starts_with("version https://git-lfs.github.com/spec/"))
-        .ok()
-        .filter(|materialized| *materialized)
-        .map(|_| true)
+const ESPEAK_DATA: &str = "assets/wasm_tts_voices/espeak/espeak-ng.eas.data";
+
+fn is_lfs_pointer(path: &std::path::Path) -> bool {
+    std::fs::read(path)
+        .map(|bytes| bytes.starts_with(b"version https://git-lfs.github.com/spec/"))
+        .unwrap_or(false)
+}
+
+/// The image holds only Chromium: the checkout and this binary are mounted read-only, so the
+/// container serves exactly the files a native run would.
+fn mount_args(root: &std::path::Path, exe: &std::path::Path) -> Vec<OsString> {
+    [(root, "/workspace"), (exe, "/usr/local/bin/eas-tools-e2e")]
+        .iter()
+        .flat_map(|(source, target)| {
+            [
+                OsString::from("--mount"),
+                OsString::from(format!(
+                    "type=bind,source={},target={target},readonly",
+                    source.display()
+                )),
+            ]
+        })
+        .collect()
 }
 
 pub(crate) fn run_container(test_args: &[OsString], build_container: bool) -> Result<ExitCode> {
@@ -139,6 +158,11 @@ pub(crate) fn run_container(test_args: &[OsString], build_container: bool) -> Re
     let dockerfile = std::env::var_os("EAS_TOOLS_E2E_DOCKERFILE")
         .unwrap_or_else(|| OsString::from(DEFAULT_DOCKERFILE));
     let root = repo_root();
+
+    if is_lfs_pointer(&root.join(ESPEAK_DATA)) {
+        eprintln!("[e2e] {ESPEAK_DATA} is still a Git LFS pointer, so the eSpeak tests will fail; run git lfs pull --include={ESPEAK_DATA}");
+    }
+    let exe = std::env::current_exe().context("find the suite binary to mount")?;
 
     if build_container && !env_flag("EAS_TOOLS_E2E_SKIP_BUILD") {
         eprintln!("[e2e] building container image {image}");
@@ -174,6 +198,7 @@ pub(crate) fn run_container(test_args: &[OsString], build_container: bool) -> Re
         "/tmp:rw,nosuid,nodev,size=2g",
     ]);
     command.args(forwarded_env_args(|name| std::env::var_os(name)));
+    command.args(mount_args(&root, &exe));
     command.arg(&image).args(test_args.iter().skip(1));
     let status = command
         .status()
@@ -254,6 +279,45 @@ mod tests {
             ["--env", "EAS_TOOLS_TABS=4", "--env", "CI=true"].map(OsString::from)
         );
         assert!(forwarded_env_args(|_| None).is_empty());
+    }
+
+    #[test]
+    fn the_checkout_and_the_suite_binary_are_mounted_read_only() {
+        let args = mount_args(
+            std::path::Path::new("/repo"),
+            std::path::Path::new("/repo/target/e2e-1"),
+        );
+        assert_eq!(
+            args,
+            [
+                "--mount",
+                "type=bind,source=/repo,target=/workspace,readonly",
+                "--mount",
+                "type=bind,source=/repo/target/e2e-1,target=/usr/local/bin/eas-tools-e2e,readonly",
+            ]
+            .map(OsString::from)
+        );
+    }
+
+    #[test]
+    fn lfs_pointers_are_told_apart_from_real_data() {
+        let dir = std::env::temp_dir();
+        let pointer = dir.join(format!(
+            "eas-tools-runner-test-{}-pointer",
+            std::process::id()
+        ));
+        let data = dir.join(format!("eas-tools-runner-test-{}-data", std::process::id()));
+        std::fs::write(
+            &pointer,
+            "version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 1\n",
+        )
+        .expect("write pointer");
+        std::fs::write(&data, [0u8, 159, 146, 150]).expect("write data");
+        assert!(is_lfs_pointer(&pointer));
+        assert!(!is_lfs_pointer(&data));
+        assert!(!is_lfs_pointer(&dir.join("eas-tools-runner-test-missing")));
+        let _ = std::fs::remove_file(pointer);
+        let _ = std::fs::remove_file(data);
     }
 
     #[test]

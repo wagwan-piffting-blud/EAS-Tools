@@ -5,7 +5,7 @@ E2E_RUNNER ?= auto
 E2E_ARGS ?=
 E2E_COVERAGE_IGNORE ?= '(axe|browser|lib|tab)\.rs$$'
 
-.PHONY: install test coverage coverage-scope lint anti-suppressions docs docs-check protocol-test warngen-test skills-check e2e e2e-container e2e-container-headless-shell e2e-container-full-chromium e2e-coverage e2e-check checks quality
+.PHONY: install test coverage coverage-scope lint anti-suppressions docs docs-check protocol-test warngen-test skills-check e2e e2e-run e2e-container e2e-container-headless-shell e2e-container-full-chromium e2e-coverage e2e-check checks quality
 
 install:
 	$(PNPM) install --frozen-lockfile
@@ -53,6 +53,9 @@ e2e-check:
 	$(MAKE) e2e-coverage
 
 e2e: e2e-check
+	$(MAKE) e2e-run
+
+e2e-run:
 	$(CARGO) test --manifest-path $(E2E_MANIFEST) --test e2e -- --runner $(E2E_RUNNER) $(E2E_ARGS)
 
 e2e-container:

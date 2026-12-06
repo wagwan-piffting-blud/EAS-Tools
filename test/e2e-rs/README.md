@@ -36,14 +36,18 @@ make e2e-container-full-chromium
 
 Container mode runs `docker build` against `test/e2e-rs/Dockerfile`, then starts
 the image read-only as its distroless non-root user. It drops Linux capabilities,
-sets `no-new-privileges`, and gives Chromium only a temporary `/tmp`. The final
-image contains the release E2E binary, Chromium and its runtime library closure,
-font configuration, and the application/fixture files used by the suite. It does
-not contain Cargo, a shell, a package manager, unrelated voice engines, Piper
-models, Windows VST DLLs, or the unused FFmpeg.wasm payload.
+sets `no-new-privileges`, and gives Chromium only a temporary `/tmp`. The image
+contains only Chromium and its runtime library closure, the suite binary's
+libraries, and font configuration; it has no Cargo, shell or package manager. The
+runner bind-mounts the checkout read-only at `/workspace` and the suite binary it
+was started from at `/usr/local/bin/eas-tools-e2e`, so the container serves the
+same files a native run does and the image changes only when the Dockerfile does.
+The build sends no context (`.dockerignore` excludes everything), so a cached
+rebuild is immediate and a cold one is a Debian package install. The suite binary
+is built on the host, so the host's glibc must not be newer than Debian trixie's.
 
-The eSpeak synthesis cases require the real Git LFS object. Fetch it before the
-first container build; the Dockerfile fails explicitly if it sees a pointer:
+The eSpeak synthesis cases require the real Git LFS object. Fetch it before
+running; the runner warns when it is still a pointer:
 
 ```bash
 git lfs pull --include="assets/wasm_tts_voices/espeak/espeak-ng.eas.data"
@@ -66,8 +70,7 @@ In native mode Chrome comes from `EAS_TOOLS_CHROME` if set, else
 one of the usual `google-chrome`, `chromium`, or `chrome` commands on `PATH`.
 If no native browser is found, auto mode checks that the configured Docker CLI
 can reach a container engine. It reuses the requested image when it already
-exists; otherwise it checks that the build inputs are usable before selecting
-the container runner. With `EAS_TOOLS_E2E_SKIP_BUILD=1`, the image must exist.
+exists and builds it otherwise. With `EAS_TOOLS_E2E_SKIP_BUILD=1`, the image must exist.
 Set `E2E_RUNNER=native|container|auto` for Make-based commands, or pass
 `--runner` directly to Cargo.
 

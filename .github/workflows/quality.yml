@@ -44,9 +44,10 @@ jobs:
       - name: Install cargo-llvm-cov
         uses: taiki-e/install-action@cargo-llvm-cov
 
-      # Restore-only: the e2e job warms and saves this cache with the same check, clippy and
-      # llvm-cov builds that `make checks` runs, so both jobs never race to save one key.
-      - name: Restore e2e build cache
+      # This job owns the cache for the check, clippy and llvm-cov builds `make checks` runs;
+      # the e2e job keeps its test build under its own key, so the two never race to save one.
+      - name: Restore e2e check cache
+        id: e2e-cache
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -54,15 +55,27 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             test/e2e-rs/target/
-          key: e2e-v2-${{ runner.os }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('test/e2e-rs/Cargo.lock', 'test/e2e-rs/src/**', 'test/e2e-rs/suites/**') }}
+          key: e2e-checks-v1-${{ runner.os }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('test/e2e-rs/Cargo.lock', 'test/e2e-rs/src/**', 'test/e2e-rs/suites/**') }}
           restore-keys: |
-            e2e-v2-${{ runner.os }}-${{ steps.rust.outputs.cachekey }}-
+            e2e-checks-v1-${{ runner.os }}-${{ steps.rust.outputs.cachekey }}-
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Run repository quality gates
         run: make checks
+
+      # Saved even when a gate fails: post-step caches only save after a fully green job.
+      - name: Save e2e check cache
+        if: always() && steps.e2e-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            test/e2e-rs/target/
+          key: ${{ steps.e2e-cache.outputs.cache-primary-key }}
 
   e2e:
     name: Browser e2e
@@ -84,15 +97,10 @@ jobs:
       - name: Setup Rust
         id: rust
         uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy, llvm-tools-preview
 
-      - name: Install cargo-llvm-cov
-        uses: taiki-e/install-action@cargo-llvm-cov
-
-      # Restored and saved explicitly: post-step caches (rust-cache, setup-node) only save
-      # when the whole job succeeds, so a failing test run never wrote one.
-      - name: Restore e2e build cache
+      # fmt, clippy and coverage of the harness run in the quality job; this job only builds and
+      # runs the suite, so it caches that one build.
+      - name: Restore e2e test cache
         id: e2e-cache
         uses: actions/cache/restore@v4
         with:
@@ -101,20 +109,14 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             test/e2e-rs/target/
-          key: e2e-v2-${{ runner.os }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('test/e2e-rs/Cargo.lock', 'test/e2e-rs/src/**', 'test/e2e-rs/suites/**') }}
+          key: e2e-test-v1-${{ runner.os }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('test/e2e-rs/Cargo.lock', 'test/e2e-rs/src/**', 'test/e2e-rs/suites/**') }}
           restore-keys: |
-            e2e-v2-${{ runner.os }}-${{ steps.rust.outputs.cachekey }}-
+            e2e-test-v1-${{ runner.os }}-${{ steps.rust.outputs.cachekey }}-
 
-      # check, clippy and llvm-cov each keep their own artifacts, separate from a test build;
-      # warm every flavour `make e2e` uses so the saved cache covers all of them.
       - name: Build e2e suite
-        run: |
-          cargo check --manifest-path test/e2e-rs/Cargo.toml --all-targets --locked
-          cargo clippy --manifest-path test/e2e-rs/Cargo.toml --all-targets --locked
-          cargo llvm-cov --manifest-path test/e2e-rs/Cargo.toml --lib --locked --no-report
-          cargo test --manifest-path test/e2e-rs/Cargo.toml --test e2e --no-run
+        run: cargo test --manifest-path test/e2e-rs/Cargo.toml --test e2e --no-run --locked
 
-      - name: Save e2e build cache
+      - name: Save e2e test cache
         if: steps.e2e-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
@@ -125,21 +127,7 @@ jobs:
             test/e2e-rs/target/
           key: ${{ steps.e2e-cache.outputs.cache-primary-key }}
 
-      # The container runner only builds the image itself when it is missing; building it here
-      # first lets the apt and cargo layers come from the Actions cache instead of a cold build.
-      - name: Setup Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build e2e container image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: test/e2e-rs/Dockerfile
-          tags: eas-tools-e2e:local
-          load: true
-          push: false
-          cache-from: type=gha,scope=e2e-image
-          cache-to: type=gha,scope=e2e-image,mode=max
-
+      # The runner builds the image (Chromium and fonts only, no build context) and mounts this
+      # checkout and the suite binary into it, so the suite sees every file a local run does.
       - name: Run e2e suite
-        run: make e2e
+        run: make e2e-run

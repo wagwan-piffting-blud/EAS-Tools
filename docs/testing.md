@@ -80,10 +80,16 @@ kept as a compatibility fallback; the headless-shell image is now primary.
 - `E2E_RUNNER=auto|native|container` controls Make-based selection; direct Cargo
   invocations use `--runner auto|native|container`.
 
-Auto mode reuses the configured image when it already exists. Otherwise it
-requires a reachable Docker-compatible engine and usable build inputs before
-building; `EAS_TOOLS_E2E_SKIP_BUILD=1` still requires the image to exist. This
-avoids starting a build that will fail later on a Git LFS pointer checkout.
+Auto mode reuses the configured image when it already exists and otherwise
+builds it once a Docker-compatible engine is reachable;
+`EAS_TOOLS_E2E_SKIP_BUILD=1` requires the image to exist. The image holds only
+Chromium, its libraries and fonts: the runner mounts the checkout read-only at
+`/workspace` and the host-built suite binary into it, so a container run sees the
+same files as a native one and the build sends no context. The runner warns when
+the eSpeak data is still a Git LFS pointer.
+
+In CI, the quality job runs `make checks` (including `make e2e-check`) and the
+e2e job runs only `make e2e-run`, so fmt, Clippy and harness coverage run once.
 
 `suites/main.rs` is generated. After adding a suite file, run
 `node test/e2e-rs/gen_main.mjs`. `make e2e-check` rejects a stale registry,
